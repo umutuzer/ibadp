@@ -1,4 +1,4 @@
-import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId } from './veri.js';
+import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js';
 import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js';
 import qrcode from '../vendor/qrcode.js';
 
@@ -485,6 +485,9 @@ function kurulumGorunumu() {
     tokenBag.href = tokenAdresi(repo.value.trim());
   };
   baglantilar();
+  // Yarıda kalan kurulum aynı anahtarla sürdürülebilsin.
+  const anahtar = yeniAnahtar();
+  let bastan = false;
   const dugme = h('button', { class: 'birincil' }, 'Askıyı kur');
   return h('main', { class: 'sayfa kurulum' }, h('div', { class: 'sayfa-ust' }, h('h1', {}, 'Askıyı kur'), h('button', { type: 'button', class: 'baglanti', onclick: () => kok.replaceChildren(kilitGorunumu()) }, 'Vazgeç')),
     h('p', {}, 'Bunu bir kez yapacaksın. Sonunda arkadaşlarına okutacağın QR çıkacak.'),
@@ -492,13 +495,22 @@ function kurulumGorunumu() {
       e.preventDefault();
       hata.textContent = '';
       dugme.disabled = true;
-      const erisim = { anahtar: yeniAnahtar(), sahip: sahip.value.trim(), repo: repo.value.trim(), token: token.value.trim() };
+      const erisim = { anahtar, sahip: sahip.value.trim(), repo: repo.value.trim(), token: token.value.trim() };
       try {
         const o = new Ortak(erisim);
         const y = await o.istek('');
         if (y.status === 404) throw new ErisimHatasi('repo');
         if (!(await y.json()).private) throw new Error('Bu depo herkese açık. Ayarlarından gizli yap.');
-        try { await o.tazele(); } catch (x) { if (x.message === 'eski-qr') throw new Error('Bu depoda zaten kurulu bir askı var. Onun QR\'ını okut ya da başka bir depo adı kullan.'); throw x; }
+        try { await o.tazele(); } catch (x) {
+          if (x.message !== 'eski-qr') throw x;
+          if (!bastan) {
+            bastan = true;
+            dugme.textContent = 'Baştan kur';
+            throw new Error('Bu depoda daha önce kurulmuş bir askı var. QR\'ı sendeyse onu okut. Yoksa "Baştan kur"a bas: eski QR çalışmaz, içindeki fişler ve IBAN\'lar silinir.');
+          }
+          o.sha = x.sha;
+          o.sunucu = bosDurum();
+        }
         await o.degistir(() => {});
         await baslat(erisim);
         qrPenceresi();

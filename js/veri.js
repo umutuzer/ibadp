@@ -96,7 +96,7 @@ export class Ortak {
     if (!y.ok) throw new Error(`GitHub yanıt vermedi (${y.status}).`);
     const j = await y.json();
     if (j.sha === this.sha || this.eskiler.has(j.sha)) return false;
-    this.sunucu = await this.#coz(j.content);
+    try { this.sunucu = await this.#coz(j.content); } catch (e) { e.sha = j.sha; throw e; }
     this.sha = j.sha;
     this.etag = y.headers.get('etag');
     return true;
