@@ -25,6 +25,9 @@ async function akistanGecir(veri, akis) {
   return new Uint8Array(await new Response(new Blob([veri]).stream().pipeThrough(akis)).arrayBuffer());
 }
 
+// Üzerine yazdığımız sürümler: GitHub kısa süre bunları geri verebilir.
+const eskiler = new Set();
+
 export class ErisimHatasi extends Error {}
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -34,7 +37,6 @@ export class Ortak {
     this.sunucu = null;      // GitHub'daki son hal
     this.sha = null;
     this.etag = null;
-    this.eskiler = new Set(); // Üzerine yazdığımız sürümler: GitHub kısa süre bunları geri verebilir.
     this.bekleyen = [];
     this.kuyruk = Promise.resolve();
     this.degisince = () => {};
@@ -59,13 +61,14 @@ export class Ortak {
     const hepsi = new Uint8Array(12 + gizli.length);
     hepsi.set(iv);
     hepsi.set(gizli, 12);
-    return b64(hepsi);
+    // GitHub, ikili dosyaları okurken bozuyor. Bu yüzden dosyaya düz metin (base64) yazılır.
+    return btoa(b64(hepsi));
   }
 
   async #coz(metin) {
-    const d = b64ten(metin);
     let duz;
     try {
+      const d = b64ten(atob(metin.replace(/\s/g, '')));
       duz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.subarray(0, 12) }, await this.#anahtar(), d.subarray(12));
     } catch { throw new ErisimHatasi('eski-qr'); }
     return JSON.parse(new TextDecoder().decode(await akistanGecir(duz, new DecompressionStream('gzip'))));
@@ -95,7 +98,12 @@ export class Ortak {
     }
     if (!y.ok) throw new Error(`GitHub yanıt vermedi (${y.status}).`);
     const j = await y.json();
-    if (j.sha === this.sha || this.eskiler.has(j.sha)) return false;
+    if (j.sha === this.sha) return false;
+    if (eskiler.has(j.sha)) {
+      if (this.sunucu) return false;
+      await bekle(1200);
+      return this.tazele();
+    }
     try { this.sunucu = await this.#coz(j.content); } catch (e) { e.sha = j.sha; throw e; }
     this.sha = j.sha;
     this.etag = y.headers.get('etag');
@@ -110,7 +118,7 @@ export class Ortak {
     if (y.status === 409 || y.status === 422) return false;
     if (y.status === 404) throw new ErisimHatasi('yetki');
     if (!y.ok) throw new Error(`Kaydedilemedi (${y.status}).`);
-    if (this.sha) this.eskiler.add(this.sha);
+    if (this.sha) eskiler.add(this.sha);
     this.sha = (await y.json()).content.sha;
     this.etag = null;
     this.sunucu = durum;
