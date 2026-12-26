@@ -1,5 +1,5 @@
-import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js?v=7';
-import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=7';
+import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js?v=8';
+import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=8';
 import qrcode from '../vendor/qrcode.js';
 
 const RENKLER = ['pembe', 'sari', 'mavi', 'yesil', 'turuncu', 'lila', 'beyaz'];
@@ -311,11 +311,12 @@ async function gorselleriOku(dosyalar) {
   f.okunuyor = 0;
   ciz();
   try {
-    const { fisOku } = await import('./fis-oku.js?v=7');
+    const { fisOku } = await import('./fis-oku.js?v=8');
     let okunanToplam = null, yedek = 0, sonTutarsiz = false;
     for (const [i, dosya] of liste.entries()) {
-      const s = await fisOku(dosya, (o) => { f.okunuyor = (i + o) / liste.length; const c = document.querySelector('.okuma progress'); if (c && form === f) c.value = f.okunuyor; });
+      const s = await fisOku(dosya, (o) => { f.okunuyor = (i + o) / liste.length; const c = document.querySelector('.okuma progress'); if (c && form === f) c.value = f.okunuyor; }, [...new Set(durum().fisler.map((x) => x.yer))].filter((x) => x !== 'Sipariş'));
       for (const k of s.kalemler) if (i === 0 || !f.kalemler.some((x) => x.ad === k.ad && x.fiyat === k.fiyat)) f.kalemler.push({ ...k, kisiler: [] });
+      f.yerler = [...new Set([...(f.yerler || []), ...s.yerler])].slice(0, 4);
       f.yer ||= s.yer;
       if (s.toplamOkundu) okunanToplam = s.toplam;
       yedek += s.toplam;
@@ -325,6 +326,7 @@ async function gorselleriOku(dosyalar) {
     f.toplamBelirsiz = okunanToplam === null;
     f.tutarsiz = liste.length === 1 && sonTutarsiz;
     if (!f.kalemler.length) { f.kalemler.push({ ad: '', fiyat: 0, kisiler: [] }); bildir('Ürünler okunamadı, elle yazabilirsin.', true); }
+    else f.adim = f.kalemler.some((k) => k.kisiler.length) ? Math.max(0, f.kalemler.findIndex((k) => !k.kisiler.length)) : -1;
   } catch (e) {
     console.error(e);
     if (!f.kalemler.length) f.kalemler.push({ ad: '', fiyat: 0, kisiler: [] });
@@ -335,8 +337,67 @@ async function gorselleriOku(dosyalar) {
   }
 }
 
+/** IBAN'ı olmayan ya da siteye girmeyen biri de adı yazılarak fişe katılır. */
+function katilimciAlani(f, kalem) {
+  const yeniAd = h('input', { maxLength: 24, autocomplete: 'off', placeholder: 'Adı', 'aria-label': 'Eklenecek kişinin adı', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); ekle(); } } });
+  function ekle() {
+    const ad = yeniAd.value.trim();
+    if (!ad) { yeniAd.focus(); return; }
+    if (aktifKisiler(durum()).some((x) => x.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))) { bildir(`${ad} zaten listede.`, true); return; }
+    const id = yeniId();
+    kaydet((s) => { if (!s.kisiler.some((x) => x.id === id)) kisiYaz(s, { id, ad, hesapAdi: '', iban: '' }); }, `${ad} eklendi`).catch(() => {
+      for (const k of f.kalemler) k.kisiler = k.kisiler.filter((x) => x !== id);
+      if (f.sahip === id) f.sahip = aktifKisiler(durum())[0]?.id;
+      if (form === f) ciz();
+    });
+    kalem?.kisiler.push(id);
+    ciz();
+  }
+  return h('div', { class: 'katilimci' }, yeniAd, h('button', { type: 'button', class: 'ikincil', onclick: ekle }, 'Kişi ekle'), h('small', {}, 'IBAN gerekmez, adını yazman yeter.'));
+}
+
+/** Ekran görüntüsü okununca sırayla sorar: nereden, kim ödedi, sonra her ürünü kim yedi. */
+function soruGorunumu(d, f) {
+  const kisiler = aktifKisiler(d);
+  const git = (n) => { f.adim = n < f.kalemler.length ? n : null; ciz(); scrollTo(0, 0); };
+  const cip = (secili, metin, sec, renk = 'sari') => h('button', { type: 'button', class: `kisi-cip ${renk}${secili ? ' secili' : ''}`, 'aria-pressed': String(secili), onclick: () => { sec(); ciz(); } }, metin);
+  const ust = h('div', { class: 'sayfa-ust' }, h('h2', {}, 'Fiş as'), h('button', { type: 'button', class: 'baglanti', onclick: () => { form = null; gec('aski'); } }, 'Vazgeç'));
+  const atla = h('button', { type: 'button', class: 'baglanti', onclick: () => git(Infinity) }, 'Hepsini tek listede göster');
+
+  if (f.adim < 0) {
+    const yer = h('input', { value: f.yer, maxLength: 60, placeholder: 'Restoran ya da market', 'aria-label': 'Nereden', oninput: () => { f.yer = yer.value; } });
+    return h('section', { class: 'sayfa form soru' }, ust, h('div', { class: 'soru-kart' },
+      h('h3', {}, `${f.kalemler.length} ürün buldum`),
+      h('ul', { class: 'bulunan' }, f.kalemler.map((k) => h('li', { class: 'satir' }, h('span', { class: 'ad' }, k.ad), h('span', { class: 'nokta' }), h('span', { class: 'tutar' }, para(k.fiyat))))),
+      f.tutarsiz && h('p', { class: 'uyari kontrol' }, 'Fiyatlar toplamla tutmuyor. Yanlış olanı sırası gelince düzelt.'),
+      h('h3', {}, 'Nereden söylediniz?'),
+      f.yerler?.length > 0 && h('div', { class: 'cipler' }, f.yerler.map((y) => cip(f.yer === y, y, () => { f.yer = y; }))),
+      yer,
+      h('h3', {}, 'Parayı kim ödedi?'),
+      h('div', { class: 'cipler' }, kisiler.map((k) => cip(f.sahip === k.id, k.ad, () => { f.sahip = k.id; }, k.renk)))),
+      h('div', { class: 'form-alt' }, atla, h('button', { type: 'button', class: 'birincil', onclick: () => git(0) }, 'Başla')));
+  }
+
+  const k = f.kalemler[f.adim];
+  const ad = h('input', { value: k.ad, maxLength: 80, 'aria-label': 'Ürün', oninput: () => { k.ad = ad.value; } });
+  const fiyat = h('input', { class: 'mono fiyat', inputMode: 'decimal', 'aria-label': 'Fiyat', value: k.fiyat ? para(k.fiyat) : '', placeholder: '0,00', oninput: () => { k.fiyat = Math.max(0, kurusOku(fiyat.value) || 0); }, onblur: () => { fiyat.value = k.fiyat ? para(k.fiyat) : ''; } });
+  const hepsi = kisiler.length > 0 && kisiler.every((p) => k.kisiler.includes(p.id));
+  return h('section', { class: 'sayfa form soru' }, ust, h('div', { class: 'soru-kart' },
+    h('p', { class: 'sira' }, `${f.kalemler.length} üründen ${f.adim + 1}.`),
+    h('div', { class: 'kalem-ust' }, ad, fiyat),
+    h('h3', {}, 'Bunu kim yedi?'),
+    h('div', { class: 'cipler siklar' }, kisiler.map((p) => cip(k.kisiler.includes(p.id), p.ad, () => { k.kisiler = k.kisiler.includes(p.id) ? k.kisiler.filter((x) => x !== p.id) : [...k.kisiler, p.id]; }, p.renk)),
+      cip(hepsi, 'Herkes', () => { k.kisiler = hepsi ? [] : kisiler.map((p) => p.id); }, 'beyaz')),
+    k.kisiler.length > 1 && h('p', {}, `Kişi başı ${para(Math.round(k.fiyat / k.kisiler.length))} TL.`),
+    katilimciAlani(f, k),
+    h('button', { type: 'button', class: 'baglanti kirmizi-yazi', onclick: () => { f.kalemler.splice(f.adim, 1); if (!f.kalemler.length) f.kalemler.push({ ad: '', fiyat: 0, kisiler: [] }), f.adim = null, ciz(); else git(f.adim); } }, 'Bu bir ürün değil, çıkar')),
+    h('div', { class: 'form-alt' }, h('button', { type: 'button', class: 'ikincil', onclick: () => git(f.adim - 1) }, 'Geri'), atla,
+      h('button', { type: 'button', class: 'birincil', onclick: () => { if (!k.kisiler.length) { bildir('Önce kimin yediğini seç.', true); return; } git(f.adim + 1); } }, f.adim + 1 < f.kalemler.length ? 'Sonraki' : 'Bitti')));
+}
+
 function formGorunumu(d) {
   const f = form;
+  if (f.okunuyor === undefined && f.adim !== undefined && f.adim !== null) return soruGorunumu(d, f);
   const dosya = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { if (dosya.files.length) gorselleriOku(dosya.files); } });
   const vazgec = h('button', { type: 'button', class: 'baglanti', onclick: () => { form = null; gec('aski'); } }, 'Vazgeç');
 
@@ -414,19 +475,6 @@ function formGorunumu(d) {
     form = null;
     gec('aski');
   };
-  // IBAN'ı olmayan ya da siteye girmeyen biri de adı yazılarak fişe katılır.
-  const yeniAd = h('input', { maxLength: 24, autocomplete: 'off', placeholder: 'Adı', 'aria-label': 'Eklenecek kişinin adı', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); katilimciEkle(); } } });
-  function katilimciEkle() {
-    const ad = yeniAd.value.trim();
-    if (!ad) { yeniAd.focus(); return; }
-    if (aktifKisiler(durum()).some((x) => x.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))) { bildir(`${ad} zaten listede.`, true); return; }
-    const id = yeniId();
-    kaydet((s) => { if (!s.kisiler.some((x) => x.id === id)) kisiYaz(s, { id, ad, hesapAdi: '', iban: '' }); }, `${ad} eklendi`).catch(() => {
-      for (const k of f.kalemler) k.kisiler = k.kisiler.filter((x) => x !== id);
-      if (form === f) ciz();
-    });
-    ciz();
-  }
   hesapla();
   return h('section', { class: `sayfa form${f.gorseller.length ? ' gorselli' : ''}` },
     h('div', { class: 'sayfa-ust' }, h('h2', {}, f.eski ? 'Fişi düzenle' : 'Fiş as'), vazgec), dosya,
@@ -436,7 +484,7 @@ function formGorunumu(d) {
         alan('Tarih', h('input', { type: 'date', value: f.tarih, max: bugun(), onchange: (e) => { f.tarih = e.target.value; } })),
         alan('Parayı kim ödedi', h('select', { onchange: (e) => { f.sahip = e.target.value; hesapla(); } }, kisiler.map((k) => h('option', { value: k.id, selected: k.id === f.sahip }, k.ad))))),
       h('div', { class: 'kim-ne' }, h('h3', {}, 'Kim ne yedi?'), h('button', { type: 'button', class: 'baglanti', onclick: () => { for (const k of f.kalemler) k.kisiler = kisiler.map((p) => p.id); kalemListesi.replaceChildren(...f.kalemler.map(kalemEl)); hesapla(); } }, 'Hepsini herkese böl')),
-      h('div', { class: 'katilimci' }, yeniAd, h('button', { type: 'button', class: 'ikincil', onclick: katilimciEkle }, 'Kişi ekle'), h('small', {}, 'IBAN gerekmez, adını yazman yeter.')),
+      katilimciAlani(f),
       f.tutarsiz && h('p', { class: 'uyari kontrol' }, 'Okunan fiyatlar fişteki toplamla tutmuyor. Yanlış okunan ya da eksik kalan bir ürün olabilir, ekran görüntüsüyle karşılaştır.'),
       kalemListesi,
       h('div', { class: 'dugmeler' }, h('button', { type: 'button', class: 'ikincil', onclick: ekle }, 'Ürün ekle'), h('button', { type: 'button', class: 'ikincil', onclick: () => dosya.click() }, 'Görsel ekle')),

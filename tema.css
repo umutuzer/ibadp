@@ -128,6 +128,20 @@ summary::-webkit-details-marker { color: currentColor; }
 .form-alt { background: #e3c79b; border-top: 4px solid var(--gece); box-shadow: inset 0 4px #f6dfb8; }
 .kapat, .kapat:hover { color: inherit; }
 
+/* sırayla sorma */
+.soru-kart { display: grid; gap: 14px; margin: 4px; padding: 20px 18px 22px; max-width: 620px; color: var(--kahve); --kopya: #8a3b17; background: var(--krem); box-shadow: 0 -4px var(--gece), 0 4px var(--gece), -4px 0 var(--gece), 4px 0 var(--gece); }
+.soru-kart h3 { font-size: 30px; margin-top: 4px; }
+.soru-kart .kalem-ust, .soru-kart .katilimci { margin: 0; }
+.soru-kart .kalem-ust { flex-wrap: wrap; }
+.soru-kart .kalem-ust > input:first-child { flex: 1 0 100%; }
+.soru-kart .kalem-ust .fiyat { flex: 0 0 150px; text-align: left; }
+.bulunan { display: grid; gap: 4px; }
+.siklar .kisi-cip { min-height: 52px; padding: 8px 20px; font-size: 26px; }
+.siklar { gap: 12px; }
+.sira { font-size: 21px; }
+.soru .form-alt .baglanti { color: #8a3b17; font-size: 20px; line-height: 1.05; }
+.soru-kart .kirmizi-yazi { justify-self: start; color: #a5231c; }
+
 /* depo */
 .sis::before { width: 6px; left: calc(50% - 3px); background: linear-gradient(90deg, #f4e2b0 50%, #a8782f 0); clip-path: none; }
 .sis::after { height: 18px; border-radius: 0; background: #8f6040; box-shadow: inset 0 6px #b07d50, 0 4px var(--gece); }

@@ -172,7 +172,8 @@ async function tutarlariDuzelt(w, tuval, kelimeler) {
   return kalan;
 }
 
-export async function fisOku(dosya, ilerleme = () => {}) {
+/** bilinen: daha önce sipariş verilen yerler; görselde geçiyorsa ilk sırada önerilir. */
+export async function fisOku(dosya, ilerleme = () => {}, bilinen = []) {
   const [w, tuval] = await Promise.all([isci(), hazirla(dosya)]);
   dinleyici = ilerleme;
   const { data } = await w.recognize(tuval);
@@ -180,7 +181,7 @@ export async function fisOku(dosya, ilerleme = () => {}) {
   const kelimeler = data.words.filter((k) => k.text.trim() && (k.confidence > 20 || /\d.*\d|^TL$/.test(k.text)))
     .map((k) => ({ metin: k.text.trim(), ...k.bbox }));
   const liste = satirlar(await tutarlariDuzelt(w, tuval, kelimeler));
-  return { ...ayristir(liste), satirlar: liste.map((s) => s.metin) };
+  return { ...ayristir(liste, bilinen), satirlar: liste.map((s) => s.metin) };
 }
 
 /** Kelimeleri konumlarına göre satırlara dizer. */
@@ -244,7 +245,7 @@ export function adDuzelt(ham) {
   return adet > 1 ? `${adet}x ${s}` : s;
 }
 
-export function ayristir(liste) {
+export function ayristir(liste, bilinen = []) {
   const kalemler = [];
   let bekleyen = [];
   let toplam = null, toplamGucu = 9, araToplam = null, ekler = 0;
@@ -280,7 +281,7 @@ export function ayristir(liste) {
     }
     if (GURULTU.test(k) || tutar <= 0) { bekleyen = []; continue; }
 
-    let ad = '';
+    let ad = '', adY = s.y;
     if (harfSayisi(oncesi) >= 3) ad = oncesi;
     else {
       // Fiyat ürün adının altında: son fiyattan bu yana yakın duran ilk satır ürün adıdır.
@@ -293,28 +294,65 @@ export function ayristir(liste) {
       }
       const enBuyuk = Math.max(0, ...yakin.map((b) => b.boy));
       const sec = yakin.find((b) => b.boy >= 0.8 * enBuyuk);
+      if (sec) adY = sec.y;
       if (sec) ad = /^\W*\d{1,2}\s?[xX×]?\W*$/.test(oncesi) ? `${oncesi} ${sec.metin}` : sec.metin;
     }
     bekleyen = [];
     ad = adDuzelt(ad);
     if (!ad || harfSayisi(ad) < 2) ad = 'Ürün';
     if (toplam !== null) continue;
-    ilkKalemY = Math.min(ilkKalemY, s.y);
+    ilkKalemY = Math.min(ilkKalemY, adY);
     kalemler.push({ ad, fiyat: tutar });
   }
 
   const urunToplami = kalemler.reduce((a, b) => a + b.fiyat, 0);
   // Sağlama: ürünler ara toplamı, ürünler ile ek ücretler de fişin toplamını vermeli.
   const tutarsiz = araToplam !== null ? araToplam !== urunToplami : toplam !== null && toplam !== urunToplami + ekler;
-  return { yer: yerBul(liste, ilkKalemY, kalemler), kalemler, toplam: toplam ?? araToplam ?? urunToplami, toplamOkundu: toplam !== null, tutarsiz };
+  const yerler = yerAdaylari(liste, ilkKalemY, kalemler, bilinen);
+  return { yer: yerler[0] || '', yerler, kalemler, toplam: toplam ?? araToplam ?? urunToplami, toplamOkundu: toplam !== null, tutarsiz };
 }
 
-function yerBul(liste, ilkKalemY, kalemler) {
-  const adlar = new Set(kalemler.map((k) => kucuk(k.ad)));
-  const aday = liste.filter((s) => s.y < ilkKalemY && harfSayisi(s.metin) >= 3 && !tutarlar(s.metin).length
-    && !GURULTU.test(kucuk(s.metin)) && !EK.test(kucuk(s.metin)) && harfSayisi(tarihsiz(s.metin)) >= 3 && !AYLAR.test(kucuk(s.metin))
-    && !adlar.has(kucuk(adDuzelt(s.metin))));
-  if (!aday.length) return '';
-  const boy = Math.max(...aday.map((s) => s.boy));
-  return adDuzelt(tarihsiz(aday.find((s) => s.boy >= 0.85 * boy).metin)).slice(0, 60);
+const ZINCIRLER = ['Burger King', "McDonald's", 'KFC', 'Popeyes', "Domino's Pizza", 'Pizza Hut', 'Little Caesars', 'Sbarro', 'Papa Johns', "Arby's", 'Subway',
+  'Usta Dönerci', 'Usta Pideci', 'Bereket Döner', 'Baydöner', 'Köfteci Yusuf', 'Köfteci Ramiz', 'Çiğköftem', 'Komagene', 'Oses Çiğköfte', 'Tavuk Dünyası', 'Maydonoz Döner',
+  'Pidem', 'HD İskender', 'Simit Sarayı', 'Starbucks', 'Kahve Dünyası', 'Espresso Lab', 'Mado', 'Terra Pizza', 'Pasaport Pizza', 'Zula', 'Migros', 'CarrefourSA', 'A101', 'BİM', 'ŞOK'];
+const UYGULAMALAR = [['yemeksepeti', 'Yemeksepeti'], ['getir', 'Getir'], ['trendyol', 'Trendyol']];
+const YER_SOZU = /döner|dürüm|pizza|burger|kebap|kebab|cafe|kafe|coffee|kahve|restoran|restaurant|lokanta|market|pide|lahmacun|fırın|mutfa|köfte|büfe|pasta(ne|cı)|tatlı|ocakbaşı|çiğ ?köfte|sushi|tavuk|balık|börek|usta|şef|sofra|steak|grill/;
+const YER_DEGIL = /^(geri|kapat|sipariş(im|ler)?|ürünler|ürün|sepet|detay(lar)?|özet|ev|iş|tümü|kaydet|paylaş|harita|bugün|dün|teslimat|restoran|market|iptal|durum|onay(landı)?|toplam|not|menü|ara)$|hazırlan|yolda|yola çık|ulaş|tamamlan|onaylan|alındı|tahmini|dakika|\bdk\b|\bkm\b|afiyet|teşekkür|değerlendir|puanla|yorum|favori|takip|iletişim|canlı|sipariş(i|in)?\b|turkcell|vodafone|telekom|\blte\b|\b[45]g\b|https?|www\.|\.com|\bno\b ?:|\bkat\b|daire|apt|sitesi/;
+const sade = (s) => kucuk(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]/g, '');
+
+/** Siparişin verildiği yer için en olası dört ad, en güçlüsü başta. */
+function yerAdaylari(liste, ilkKalemY, kalemler, bilinen) {
+  const urunler = new Set(kalemler.map((k) => sade(k.ad.replace(/^\d+x /, ''))));
+  const puanlar = new Map();
+  const ekle = (ad, puan) => {
+    const s = sade(ad);
+    if (s.length < 2) return;
+    const v = puanlar.get(s);
+    if (!v || v.puan < puan) puanlar.set(s, { ad, puan });
+  };
+  const ust = liste.filter((s) => s.y < ilkKalemY);
+  const enBoy = Math.max(1, ...ust.filter((s) => harfSayisi(s.metin) >= 3).map((s) => s.boy));
+  for (const s of liste) {
+    const duz = sade(s.metin);
+    const yukarida = s.y < ilkKalemY;
+    const urunMu = tutarlar(s.metin).length > 0 || urunler.has(sade(adDuzelt(s.metin).replace(/^\d+x /, '')));
+    if (!urunMu) {
+      for (const b of bilinen) if (sade(b).length >= 3 && duz.includes(sade(b))) ekle(b, 100);
+      for (const z of ZINCIRLER) if (sade(z).length >= 4 ? duz.includes(sade(z)) : duz === sade(z)) ekle(yukarida && duz.length < sade(z).length + 22 && !YER_DEGIL.test(kucuk(s.metin)) ? temizYer(s.metin) : z, 80);
+      for (const [u, ad] of UYGULAMALAR) if (duz.includes(u)) ekle(ad, 5);
+    }
+    const ad = temizYer(s.metin);
+    const k = kucuk(ad);
+    if (urunMu || harfSayisi(ad) < 3 || ad.length > 48 || GURULTU.test(k) || EK.test(k) || YER_DEGIL.test(k) || AYLAR.test(kucuk(s.metin)) || TOPLAM.some((r) => r.test(k)) || ARA.test(k)) continue;
+    if (UYGULAMALAR.some(([u]) => sade(ad).startsWith(u) && sade(ad).length < u.length + 8)) continue;
+    if (!yukarida) { if (YER_SOZU.test(k) && kalemler.length && s.boy >= 0.9 * enBoy) ekle(ad, 12); continue; }
+    const uzaklik = ilkKalemY === Infinity ? 0 : (ilkKalemY - s.y) / ilkKalemY;
+    ekle(ad, 20 + 25 * (s.boy / enBoy) + (YER_SOZU.test(k) ? 22 : 0) + 6 * (1 - uzaklik) - (ad.split(' ').length > 5 ? 12 : 0) - (/[,;]/.test(ad) ? 14 : 0));
+  }
+  return [...puanlar.values()].sort((a, b) => b.puan - a.puan).slice(0, 4).map((v) => v.ad);
+}
+
+/** Baştaki geri oku, sondaki puan ve ok gibi ekleri atar. */
+function temizYer(metin) {
+  return adDuzelt(tarihsiz(metin).replace(/^\s*[<‹←>xX×]\s+/, '').replace(/\s*[(]?\b\d[.,]\d\b.*$/, '').replace(/\s+[>›»→]\s*$/, '')).slice(0, 60);
 }
