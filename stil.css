@@ -171,6 +171,7 @@ progress { width: 100%; height: 10px; accent-color: var(--murekkep); }
 .ust-alanlar { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
 .kim-ne { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; }
 .kim-ne h3 { font-size: 22px; }
+.kontrol { margin-bottom: 12px; padding: 10px 14px; background: #fbe88f; }
 .form-kalemler { display: grid; gap: 10px; }
 .form-kalemler li { background: #fff; padding: 12px; border: 1.5px solid transparent; }
 .form-kalemler li.eksik { border-color: var(--tukenmez); }

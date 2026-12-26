@@ -286,16 +286,18 @@ async function gorselleriOku(dosyalar) {
   ciz();
   try {
     const { fisOku } = await import('./fis-oku.js');
-    let okunanToplam = null, yedek = 0;
+    let okunanToplam = null, yedek = 0, sonTutarsiz = false;
     for (const [i, dosya] of liste.entries()) {
       const s = await fisOku(dosya, (o) => { f.okunuyor = (i + o) / liste.length; const c = document.querySelector('.okuma progress'); if (c && form === f) c.value = f.okunuyor; });
       for (const k of s.kalemler) if (i === 0 || !f.kalemler.some((x) => x.ad === k.ad && x.fiyat === k.fiyat)) f.kalemler.push({ ...k, kisiler: [] });
       f.yer ||= s.yer;
       if (s.toplamOkundu) okunanToplam = s.toplam;
       yedek += s.toplam;
+      sonTutarsiz = s.tutarsiz;
     }
     f.toplam = okunanToplam ?? (f.toplam || yedek || null);
     f.toplamBelirsiz = okunanToplam === null;
+    f.tutarsiz = liste.length === 1 && sonTutarsiz;
     if (!f.kalemler.length) { f.kalemler.push({ ad: '', fiyat: 0, kisiler: [] }); bildir('Ürünler okunamadı, elle yazabilirsin.', true); }
   } catch (e) {
     console.error(e);
@@ -395,6 +397,7 @@ function formGorunumu(d) {
         alan('Tarih', h('input', { type: 'date', value: f.tarih, max: bugun(), onchange: (e) => { f.tarih = e.target.value; } })),
         alan('Parayı kim ödedi', h('select', { onchange: (e) => { f.sahip = e.target.value; hesapla(); } }, kisiler.map((k) => h('option', { value: k.id, selected: k.id === f.sahip }, k.ad))))),
       h('div', { class: 'kim-ne' }, h('h3', {}, 'Kim ne yedi?'), h('button', { type: 'button', class: 'baglanti', onclick: () => { for (const k of f.kalemler) k.kisiler = kisiler.map((p) => p.id); kalemListesi.replaceChildren(...f.kalemler.map(kalemEl)); hesapla(); } }, 'Hepsini herkese böl')),
+      f.tutarsiz && h('p', { class: 'uyari kontrol' }, 'Okunan fiyatlar fişteki toplamla tutmuyor. Yanlış okunan ya da eksik kalan bir ürün olabilir, ekran görüntüsüyle karşılaştır.'),
       kalemListesi,
       h('div', { class: 'dugmeler' }, h('button', { type: 'button', class: 'ikincil', onclick: ekle }, 'Ürün ekle'), h('button', { type: 'button', class: 'ikincil', onclick: () => dosya.click() }, 'Görsel ekle')),
       h('div', { class: 'toplam-alan' }, alan('Fişin toplamı (TL)', toplamGirdi), farkYeri),

@@ -247,7 +247,7 @@ export function adDuzelt(ham) {
 export function ayristir(liste) {
   const kalemler = [];
   let bekleyen = [];
-  let toplam = null, toplamGucu = 9, araToplam = null;
+  let toplam = null, toplamGucu = 9, araToplam = null, ekler = 0;
   let bekleyenEtiket = null;
   let ilkKalemY = Infinity;
 
@@ -260,7 +260,7 @@ export function ayristir(liste) {
     const etiketli = ara || guc >= 0 || ek;
 
     if (!t.length) {
-      if (etiketli) { bekleyenEtiket = { ara, guc, ek, y: s.y, boy: s.boy }; bekleyen = []; }
+      if (etiketli) { bekleyenEtiket = { ara, guc, ek, eksi: /indirim|kupon|kampanya|promosyon|kazan|puan/.test(k), y: s.y, boy: s.boy }; bekleyen = []; }
       else if (harfSayisi(s.metin) >= 2 && !GURULTU.test(k)) bekleyen.push(s);
       continue;
     }
@@ -273,6 +273,7 @@ export function ayristir(liste) {
 
     if (etiket) {
       if (etiket.ara) araToplam = tutar;
+      else if (etiket.ek && etiket.guc < 0) ekler += /indirim|kupon|kampanya|promosyon|kazan|puan/.test(kucuk(s.metin)) || etiket.eksi ? -Math.abs(tutar) : tutar;
       else if (etiket.guc >= 0 && !etiket.ek && tutar > 0 && etiket.guc <= toplamGucu) { toplam = tutar; toplamGucu = etiket.guc; }
       bekleyen = [];
       continue;
@@ -303,7 +304,9 @@ export function ayristir(liste) {
   }
 
   const urunToplami = kalemler.reduce((a, b) => a + b.fiyat, 0);
-  return { yer: yerBul(liste, ilkKalemY, kalemler), kalemler, toplam: toplam ?? araToplam ?? urunToplami, toplamOkundu: toplam !== null };
+  // Sağlama: ürünler ara toplamı, ürünler ile ek ücretler de fişin toplamını vermeli.
+  const tutarsiz = araToplam !== null ? araToplam !== urunToplami : toplam !== null && toplam !== urunToplami + ekler;
+  return { yer: yerBul(liste, ilkKalemY, kalemler), kalemler, toplam: toplam ?? araToplam ?? urunToplami, toplamOkundu: toplam !== null, tutarsiz };
 }
 
 function yerBul(liste, ilkKalemY, kalemler) {
