@@ -1,5 +1,5 @@
-import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js?v=3';
-import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=3';
+import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js?v=4';
+import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=4';
 import qrcode from '../vendor/qrcode.js';
 
 const RENKLER = ['pembe', 'sari', 'mavi', 'yesil', 'turuncu', 'lila', 'beyaz'];
@@ -285,7 +285,7 @@ async function gorselleriOku(dosyalar) {
   f.okunuyor = 0;
   ciz();
   try {
-    const { fisOku } = await import('./fis-oku.js?v=3');
+    const { fisOku } = await import('./fis-oku.js?v=4');
     let okunanToplam = null, yedek = 0, sonTutarsiz = false;
     for (const [i, dosya] of liste.entries()) {
       const s = await fisOku(dosya, (o) => { f.okunuyor = (i + o) / liste.length; const c = document.querySelector('.okuma progress'); if (c && form === f) c.value = f.okunuyor; });
