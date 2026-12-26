@@ -7,7 +7,8 @@
 .turuncu { --kagit: #f3ae68; } .lila { --kagit: #d2b9e0; } .beyaz { --kagit: var(--krem); }
 
 html { background: var(--gece); }
-body { background: none; color: var(--krem); --kopya: var(--amber); font-size: 22px; line-height: 1.2; }
+body { background: none; color: var(--krem); --kopya: var(--amber); font-size: 23px; line-height: 1.22; letter-spacing: .045em; font-synthesis: none; -webkit-font-synthesis: none; }
+button, input, select { letter-spacing: inherit; }
 .kagit, .kisi, .pencere, .birak, .form-kalemler li, .form-alt, .kisi-cip.secili, .sis-fis { color: var(--kahve); --kopya: #8a3b17; }
 
 /* oda: duvar, bar ve lambaların yumuşak ışığı ekranda sabit durur */
@@ -57,18 +58,18 @@ body:has(.form)::before { background: url(gorsel/duvar.png) 50% 0 / 288px 288px;
 .kopuyor.goz::after { animation: none; }
 .fis { filter: drop-shadow(4px 5px rgb(20 8 6 / .45)); }
 .kagit {
-  --dis: 12px; font-size: 20px; line-height: 1.15; padding-top: 34px;
+  --dis: 12px; font-size: 22px; line-height: 1.15; padding-top: 34px;
   background: linear-gradient(rgb(255 226 150 / .35), transparent 45%, rgb(110 50 20 / .13)), var(--kagit);
   -webkit-mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 6px) no-repeat, linear-gradient(90deg, #000 50%, #0000 0) 0 100% / 12px 6px repeat-x;
   mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 6px) no-repeat, linear-gradient(90deg, #000 50%, #0000 0) 0 100% / 12px 6px repeat-x;
 }
 .kagit h3 { font: 700 27px/1.05 var(--yazi); }
-.kimler { font-size: 17px; }
-.toplam { font-size: 24px; }
+.kimler { font-size: 19px; }
+.toplam { font-size: 27px; }
 .pay { font-size: 24px; }
 .pay.benim { background: rgb(255 246 214 / .7); box-shadow: inset 0 0 0 3px var(--kahve); }
 .odenecek { font: 400 21px/1.2 var(--yazi); }
-.duzenle { font-size: 18px; }
+.duzenle { font-size: 21px; }
 .nokta { border-bottom-style: dotted; opacity: .5; }
 .kagit.bos { font-size: 23px; line-height: 1.15; }
 .kagit.bos h1, .kagit.bos h3 { font: 700 34px/1.05 var(--yazi); }
@@ -79,12 +80,12 @@ body:has(.form)::before { background: url(gorsel/duvar.png) 50% 0 / 288px 288px;
 .goz:has(.kucuk) { width: 226px; padding-inline: 11px; }
 .kucuk { display: block; width: 100%; text-align: left; transition: translate .12s steps(3); }
 .kucuk:hover { translate: 0 4px; }
-.kucuk .kagit { display: block; padding: 26px 12px 18px; font-size: 20px; line-height: 1.1; }
+.kucuk .kagit { display: block; padding: 26px 12px 18px; font-size: 21px; line-height: 1.1; }
 .kucuk .yer, .kucuk .ust-bilgi, .kucuk-toplam { display: block; text-align: center; }
-.kucuk .yer { font-size: 23px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kucuk-toplam { margin-top: 3px; font-size: 25px; font-weight: 700; }
+.kucuk .yer { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 25px; line-height: 1; margin-bottom: 4px; }
+.kucuk-toplam { margin-top: 3px; font-size: 27px; font-weight: 700; }
 .kucuk .paylar { display: grid; gap: 2px; margin: 9px -4px 0; padding-top: 7px; border-top: 2px dashed var(--kahve); }
-.kucuk-pay { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 3px 4px; font-size: 21px; }
+.kucuk-pay { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 3px 4px; font-size: 22px; }
 .kucuk-pay .ad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kucuk-pay.odendi > span:not(.cizgi) { opacity: .6; }
 .kucuk-pay.benim { font-weight: 700; background: rgb(255 246 214 / .75); box-shadow: 0 0 0 2px var(--kahve); }
@@ -105,7 +106,7 @@ body:has(.form)::before { background: url(gorsel/duvar.png) 50% 0 / 288px 288px;
 .kisi, .birak, .form-kalemler li { border: 0; box-shadow: 0 -4px var(--gece), 0 4px var(--gece), -4px 0 var(--gece), 4px 0 var(--gece), inset 0 -4px rgb(80 30 10 / .18); }
 .kisiler { gap: 22px; padding: 4px; }
 .kisi { background: linear-gradient(rgb(255 226 150 / .3), transparent), var(--kagit); padding: 14px 18px 18px; }
-.iban { font-size: clamp(19px, 5.6vw, 23px); }
+.iban { font-size: clamp(20px, 5.9vw, 25px); letter-spacing: .05em; }
 .birak, .form-kalemler li { background: var(--krem); margin-inline: 4px; }
 .form-kalemler { gap: 18px; padding-block: 4px; }
 .form-kalemler li.eksik { box-shadow: 0 -4px #e0483c, 0 4px #e0483c, -4px 0 #e0483c, 4px 0 #e0483c; }
@@ -130,9 +131,9 @@ summary::-webkit-details-marker { color: currentColor; }
 /* depo */
 .sis::before { width: 6px; left: calc(50% - 3px); background: linear-gradient(90deg, #f4e2b0 50%, #a8782f 0); clip-path: none; }
 .sis::after { height: 18px; border-radius: 0; background: #8f6040; box-shadow: inset 0 6px #b07d50, 0 4px var(--gece); }
-.sis-fis, .sis-fis:nth-child(n) { font-size: 19px; transform: none; box-shadow: 4px 5px rgb(20 8 6 / .45); }
+.sis-fis, .sis-fis:nth-child(n) { font-size: 21px; transform: none; box-shadow: 4px 5px rgb(20 8 6 / .45); }
 .sis-fis:nth-child(odd) { left: -6px; } .sis-fis:nth-child(even) { left: 6px; }
-.sis-fis b { font-size: 20px; } .sis-fis .tutar { font-size: 23px; }
+.sis-fis b { font-size: 23px; } .sis-fis .tutar { font-size: 23px; }
 .delik { border-radius: 0; background: #a8782f; box-shadow: inset 4px 4px #f4e2b0; }
 
 /* pencereler */
