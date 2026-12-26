@@ -469,7 +469,7 @@ function kilitGorunumu(hata) {
       await baslat(e);
       qrPenceresi();
     })),
-    !hata && h('button', { type: 'button', class: 'baglanti', onclick: () => { kok.replaceChildren(kurulumGorunumu()); scrollTo(0, 0); } }, 'İlk kez kuruyorum')))), h('div', { class: 'ray-sonu' })));
+    (!hata || hata.message === 'eski-qr') && h('button', { type: 'button', class: 'baglanti', onclick: () => { oturum.yaz(''); ortak = null; kok.replaceChildren(kurulumGorunumu()); scrollTo(0, 0); } }, hata ? 'Askıyı ben kurdum, QR kayboldu' : 'İlk kez kuruyorum')))), h('div', { class: 'ray-sonu' })));
 }
 
 function kurulumGorunumu() {
