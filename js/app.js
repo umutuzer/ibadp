@@ -1,5 +1,5 @@
-import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js?v=5';
-import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=5';
+import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js?v=6';
+import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=6';
 import qrcode from '../vendor/qrcode.js';
 
 const RENKLER = ['pembe', 'sari', 'mavi', 'yesil', 'turuncu', 'lila', 'beyaz'];
@@ -83,10 +83,8 @@ const aktifKisiler = (d) => d.kisiler.filter((k) => !k.silindi);
 const benId = () => { const id = sakla.oku('ibadp-ben'); return id && ortak?.durum?.kisiler.some((k) => k.id === id && !k.silindi) ? id : null; };
 
 // ---------- fiş ----------
-const CIZGILER = ['M0 13H52V10H118V13H190V9H252V12H300', 'M0 9H70V12H132V9H204V13H300', 'M0 12H44V9H150V12H226V10H300'];
-function kalemCizgisi(no, canli) {
-  return svg('svg', { class: canli && !azHareket ? 'cizgi canli' : 'cizgi', viewBox: '0 0 300 22', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
-    svg('path', { d: CIZGILER[no % CIZGILER.length], pathLength: 1 }));
+function odemeCizgisi(canli) {
+  return h('span', { class: canli && !azHareket ? 'cizgi canli' : 'cizgi', 'aria-hidden': 'true' });
 }
 
 function fisKagidi(d, fis) {
@@ -105,7 +103,7 @@ function fisKagidi(d, fis) {
       fark !== 0 && h('li', {}, h('span', { class: 'satir' }, h('span', { class: 'ad' }, fark > 0 ? 'Teslimat ve servis' : 'İndirim ve teslimat'), h('span', { class: 'nokta' }), h('span', { class: 'tutar' }, para(fark))))),
       h('p', { class: 'satir toplam' }, h('span', { class: 'ad' }, 'Toplam'), h('span', { class: 'nokta' }), h('span', { class: 'tutar' }, `${para(fis.toplam)} TL`)),
       h('p', { class: 'odenecek' }, `${kime(sahip.ad)} ödenecek`),
-      h('ul', { class: 'paylar' }, pay.map((p, i) => {
+      h('ul', { class: 'paylar' }, pay.map((p) => {
         const tamam = odendiMi(fis, p);
         const kendi = p.id === fis.sahip;
         const kisi = kisiBul(d, p.id);
@@ -114,9 +112,34 @@ function fisKagidi(d, fis) {
           type: 'button', class: `pay${tamam ? ' odendi' : ''}${p.id === ben && !tamam ? ' benim' : ''}`, disabled: kendi,
           'aria-label': `${kisi.ad}, ${para(p.tutar)} TL, ${kendi ? 'kendi payı' : tamam ? 'ödendi' : 'ödenmedi'}`,
           onclick: () => odemePenceresi(fis.id, p.id),
-        }, h('span', { class: 'ad' }, p.id === ben ? `${kisi.ad} (sen)` : kisi.ad), h('span', { class: 'tutar' }, para(p.tutar)), tamam && kalemCizgisi(i, canli)));
+        }, h('span', { class: 'ad' }, p.id === ben ? `${kisi.ad} (sen)` : kisi.ad), h('span', { class: 'tutar' }, para(p.tutar)), tamam && odemeCizgisi(canli)));
       })),
       h('button', { type: 'button', class: 'duzenle', onclick: () => formuAc(fis) }, 'Düzenle')));
+}
+
+/** Askıdaki küçük fiş: kim ödedi, toplam ve kimin ne borcu var. Dokununca tamamı açılır. */
+function kucukFis(d, fis) {
+  const sahip = kisiBul(d, fis.sahip), ben = benId();
+  const pay = paylar(fis).filter((p) => p.id !== fis.sahip).sort((a, b) => (b.id === ben) - (a.id === ben));
+  return h('button', { type: 'button', class: `fis kucuk ${sahip.renk}`, 'aria-label': `${fis.yer}, ${para(fis.toplam)} TL, fişi aç`, onclick: () => buyukFis(fis.id) },
+    h('span', { class: 'kagit' },
+      h('strong', { class: 'yer' }, fis.yer),
+      h('span', { class: 'ust-bilgi' }, `${sahip.ad} ödedi`),
+      h('span', { class: 'kucuk-toplam' }, `${para(fis.toplam)} TL`),
+      h('span', { class: 'paylar' }, pay.map((p) => {
+        const tamam = odendiMi(fis, p);
+        return h('span', { class: `kucuk-pay${tamam ? ' odendi' : ''}${p.id === ben && !tamam ? ' benim' : ''}` },
+          h('span', { class: 'ad' }, kisiBul(d, p.id).ad), h('span', { class: 'tutar' }, para(p.tutar)), tamam && odemeCizgisi(yeniCizgi.delete(`${fis.id}/${p.id}`)));
+      }))));
+}
+
+function buyukFis(id) {
+  const d = durum();
+  const f = d.fisler.find((x) => x.id === id);
+  if (!f) return;
+  const p = pencere(f.yer, fisKagidi(d, f));
+  p.classList.add('buyuk');
+  p.addEventListener('click', (e) => { if (e.target.closest('.pay:not(:disabled), .duzenle') || !e.target.closest('.fis')) p.close(); }, true);
 }
 
 function odemePenceresi(fisId, kisiId) {
@@ -170,11 +193,11 @@ function askiGorunumu(d) {
   return h('section', { class: 'aski-sayfa' },
     ozet && h('p', { class: 'ozet' }, ozet),
     h('div', { class: 'ray', tabIndex: asili.length > 1 ? 0 : -1, role: 'group', 'aria-label': 'Askıdaki fişler' },
-      asili.map((f) => h('div', { class: `goz${kopan.has(f.id) ? ' kopuyor' : ''}`, 'data-fis': f.id }, fisKagidi(d, f))),
+      asili.map((f) => h('div', { class: `goz${kopan.has(f.id) ? ' kopuyor' : ''}`, 'data-fis': f.id }, kucukFis(d, f))),
       !asili.length && h('div', { class: 'goz' }, h('article', { class: 'fis beyaz' }, h('div', { class: 'kagit bos' },
         h('h3', {}, 'Askı boş'),
-        h('p', {}, aktifKisiler(d).length < 2 ? 'Önce sipariş verdiğin kişileri IBAN\'larıyla ekle.' : 'Siparişin ekran görüntüsünü yükle, kimin ne yediğini seç, fiş buraya asılsın.'),
-        h('button', { type: 'button', class: 'birincil', onclick: () => (aktifKisiler(d).length < 2 ? gec('ibanlar') : formuAc()) }, aktifKisiler(d).length < 2 ? 'Kişileri ekle' : 'Fiş as')))),
+        h('p', {}, !aktifKisiler(d).length ? 'Önce kendini IBAN\'ınla ekle.' : 'Siparişin ekran görüntüsünü yükle, kimin ne yediğini seç, fiş buraya asılsın.'),
+        h('button', { type: 'button', class: 'birincil', onclick: () => (!aktifKisiler(d).length ? gec('ibanlar') : formuAc()) }, !aktifKisiler(d).length ? 'Kendini ekle' : 'Fiş as')))),
       h('div', { class: 'ray-sonu' })));
 }
 
@@ -193,6 +216,11 @@ function ibanGorunumu(d) {
 }
 
 const alan = (etiket, girdi, not) => h('label', { class: 'alan' }, h('span', {}, etiket), girdi, not && h('small', {}, not));
+
+function kisiYaz(s, kisi) {
+  const sayi = (r) => s.kisiler.filter((x) => x.renk === r && !x.silindi).length;
+  s.kisiler.push({ ...kisi, renk: RENKLER.reduce((a, b) => (sayi(b) < sayi(a) ? b : a)) });
+}
 
 function kisiPenceresi(k, sonra) {
   const ad = h('input', { value: k?.ad || '', maxLength: 24, required: true, autocomplete: 'off', placeholder: 'Ayşe' });
@@ -215,9 +243,7 @@ function kisiPenceresi(k, sonra) {
       kaydet((s) => {
         const var_ = s.kisiler.find((x) => x.id === id);
         if (var_) { Object.assign(var_, yeni); return; }
-        const sayi = (r) => s.kisiler.filter((x) => x.renk === r && !x.silindi).length;
-        const renk = RENKLER.reduce((a, b) => (sayi(b) < sayi(a) ? b : a));
-        s.kisiler.push({ id, ...yeni, renk });
+        kisiYaz(s, { id, ...yeni });
       }, `${isim} kaydedildi`).then(() => sonra?.(id), () => {});
     } },
       alan('Fişlerde görünecek ad', ad), alan('Hesaptaki ad soyad', hesap, 'Havale yaparken bankanın sorduğu ad.'), alan('IBAN', iban, 'Boş bırakırsan bu kişi fişlere eklenir ama ona ödeme yapılamaz.'),
@@ -267,7 +293,7 @@ function depoFisi(id) {
 // ---------- fiş formu ----------
 function formuAc(fis) {
   const d = durum();
-  if (!fis && aktifKisiler(d).length < 2) { gec('ibanlar'); bildir('Önce en az iki kişi ekle.', true); return; }
+  if (!fis && !aktifKisiler(d).length) { gec('ibanlar'); bildir('Önce kendini ekle.', true); return; }
   form = fis
     ? { id: fis.id, yer: fis.yer, tarih: fis.tarih, sahip: fis.sahip, kalemler: structuredClone(fis.kalemler), toplam: fis.toplam, bolme: fis.bolme, eski: fis, gorseller: [] }
     : { id: yeniId(), yer: '', tarih: bugun(), sahip: benId() || aktifKisiler(d)[0].id, kalemler: [], toplam: null, bolme: 'oran', gorseller: [], bos: true };
@@ -285,7 +311,7 @@ async function gorselleriOku(dosyalar) {
   f.okunuyor = 0;
   ciz();
   try {
-    const { fisOku } = await import('./fis-oku.js?v=5');
+    const { fisOku } = await import('./fis-oku.js?v=6');
     let okunanToplam = null, yedek = 0, sonTutarsiz = false;
     for (const [i, dosya] of liste.entries()) {
       const s = await fisOku(dosya, (o) => { f.okunuyor = (i + o) / liste.length; const c = document.querySelector('.okuma progress'); if (c && form === f) c.value = f.okunuyor; });
@@ -388,6 +414,19 @@ function formGorunumu(d) {
     form = null;
     gec('aski');
   };
+  // IBAN'ı olmayan ya da siteye girmeyen biri de adı yazılarak fişe katılır.
+  const yeniAd = h('input', { maxLength: 24, autocomplete: 'off', placeholder: 'Adı', 'aria-label': 'Eklenecek kişinin adı', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); katilimciEkle(); } } });
+  function katilimciEkle() {
+    const ad = yeniAd.value.trim();
+    if (!ad) { yeniAd.focus(); return; }
+    if (aktifKisiler(durum()).some((x) => x.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))) { bildir(`${ad} zaten listede.`, true); return; }
+    const id = yeniId();
+    kaydet((s) => { if (!s.kisiler.some((x) => x.id === id)) kisiYaz(s, { id, ad, hesapAdi: '', iban: '' }); }, `${ad} eklendi`).catch(() => {
+      for (const k of f.kalemler) k.kisiler = k.kisiler.filter((x) => x !== id);
+      if (form === f) ciz();
+    });
+    ciz();
+  }
   hesapla();
   return h('section', { class: `sayfa form${f.gorseller.length ? ' gorselli' : ''}` },
     h('div', { class: 'sayfa-ust' }, h('h2', {}, f.eski ? 'Fişi düzenle' : 'Fiş as'), vazgec), dosya,
@@ -397,6 +436,7 @@ function formGorunumu(d) {
         alan('Tarih', h('input', { type: 'date', value: f.tarih, max: bugun(), onchange: (e) => { f.tarih = e.target.value; } })),
         alan('Parayı kim ödedi', h('select', { onchange: (e) => { f.sahip = e.target.value; hesapla(); } }, kisiler.map((k) => h('option', { value: k.id, selected: k.id === f.sahip }, k.ad))))),
       h('div', { class: 'kim-ne' }, h('h3', {}, 'Kim ne yedi?'), h('button', { type: 'button', class: 'baglanti', onclick: () => { for (const k of f.kalemler) k.kisiler = kisiler.map((p) => p.id); kalemListesi.replaceChildren(...f.kalemler.map(kalemEl)); hesapla(); } }, 'Hepsini herkese böl')),
+      h('div', { class: 'katilimci' }, yeniAd, h('button', { type: 'button', class: 'ikincil', onclick: katilimciEkle }, 'Kişi ekle'), h('small', {}, 'IBAN gerekmez, adını yazman yeter.')),
       f.tutarsiz && h('p', { class: 'uyari kontrol' }, 'Okunan fiyatlar fişteki toplamla tutmuyor. Yanlış okunan ya da eksik kalan bir ürün olabilir, ekran görüntüsüyle karşılaştır.'),
       kalemListesi,
       h('div', { class: 'dugmeler' }, h('button', { type: 'button', class: 'ikincil', onclick: ekle }, 'Ürün ekle'), h('button', { type: 'button', class: 'ikincil', onclick: () => dosya.click() }, 'Görsel ekle')),

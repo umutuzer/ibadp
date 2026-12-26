@@ -70,11 +70,35 @@ body:has(.form)::before { background: url(gorsel/duvar.png) 50% 0 / 288px 288px;
 .odenecek { font: 400 21px/1.2 var(--yazi); }
 .duzenle { font-size: 18px; }
 .nokta { border-bottom-style: dotted; opacity: .5; }
-.cizgi path { stroke-width: 4px; stroke-linecap: butt; stroke-linejoin: miter; shape-rendering: crispEdges; }
 .kagit.bos { font-size: 23px; line-height: 1.15; }
 .kagit.bos h1, .kagit.bos h3 { font: 700 34px/1.05 var(--yazi); }
 .kilit { padding-top: 6vh; }
 .kagit.bos h1 { font: 700 38px/1 var(--tabela); }
+
+/* küçük fişler */
+.goz:has(.kucuk) { width: 226px; padding-inline: 11px; }
+.kucuk { display: block; width: 100%; text-align: left; transition: translate .12s steps(3); }
+.kucuk:hover { translate: 0 4px; }
+.kucuk .kagit { display: block; padding: 26px 12px 18px; font-size: 20px; line-height: 1.1; }
+.kucuk .yer, .kucuk .ust-bilgi, .kucuk-toplam { display: block; text-align: center; }
+.kucuk .yer { font-size: 23px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kucuk-toplam { margin-top: 3px; font-size: 25px; font-weight: 700; }
+.kucuk .paylar { display: grid; gap: 2px; margin: 9px -4px 0; padding-top: 7px; border-top: 2px dashed var(--kahve); }
+.kucuk-pay { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 3px 4px; font-size: 21px; }
+.kucuk-pay .ad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kucuk-pay.odendi > span:not(.cizgi) { opacity: .6; }
+.kucuk-pay.benim { font-weight: 700; background: rgb(255 246 214 / .75); box-shadow: 0 0 0 2px var(--kahve); }
+
+/* dokununca büyüyen fiş */
+.pencere.buyuk { width: min(100vw - 32px, 380px); margin: auto; padding: 0 0 8px; background: none; border: 0; box-shadow: none; overflow: hidden auto; animation: buyu .22s steps(6); }
+.buyuk .pencere-ic { padding: 0 6px; gap: 0; }
+.buyuk header { justify-content: flex-end; }
+.buyuk header h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.buyuk header .kapat { font-size: 30px; color: var(--krem); }
+.buyuk .kagit { padding-top: 22px; }
+.pencere.buyuk::backdrop { background: rgb(12 5 3 / .86); animation: karar .22s; }
+@keyframes buyu { from { transform: scale(.55); } }
+@keyframes karar { from { opacity: 0; } }
 
 /* sayfalar */
 .sayfa-ust h1, .sayfa-ust h2 { font-size: 38px; color: var(--amber); }
@@ -130,5 +154,7 @@ summary::-webkit-details-marker { color: currentColor; }
   .ray { padding-top: 62px; background: url(gorsel/lamba.png) 50% 0 / 176px 56px repeat-x, radial-gradient(ellipse 86px 50px at 50% 50px, rgb(255 206 110 / .5), rgb(255 180 80 / .16) 60%, transparent) 50% 0 / 176px 120px repeat-x; }
   .kilit .ray { padding-top: 62px; }
   .pencere { border-width: 4px 0 0; }
+  .goz:has(.kucuk), .goz:has(.kucuk):only-of-type, .goz:has(.kucuk):first-child:nth-last-child(2) { width: max(168px, 46vw); padding-inline: 8px; scroll-snap-align: start; }
+  .ray:has(.kucuk) { scroll-padding-left: 0; }
 }
-@media (prefers-reduced-motion: reduce) { body::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { body::after, .pencere.buyuk, .pencere.buyuk::backdrop { animation: none; } }
