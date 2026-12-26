@@ -21,4 +21,4 @@ Ortak siparişlerin fişlerini asan, kimin kime ne kadar ödeyeceğini gösteren
 - QR yanlış birinin eline geçerse sitedeki QR penceresinden değiştir ve eski token'ı GitHub'dan sil.
 - Yanlışlıkla silinen bir kayıt, gizli deponun commit geçmişinden geri alınabilir.
 
-Ekran görüntüsü okuma: [tesseract.js](https://github.com/naptha/tesseract.js) (Apache 2.0). QR: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT). Yazı tipleri: Sometype Mono, Barlow (OFL).
+Ekran görüntüsü okuma: [tesseract.js](https://github.com/naptha/tesseract.js) (Apache 2.0). QR: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT). Yazı tipleri: Pixelify Sans, VT323 (OFL).

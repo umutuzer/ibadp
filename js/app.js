@@ -1,5 +1,5 @@
-import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js?v=4';
-import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=4';
+import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js?v=5';
+import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=5';
 import qrcode from '../vendor/qrcode.js';
 
 const RENKLER = ['pembe', 'sari', 'mavi', 'yesil', 'turuncu', 'lila', 'beyaz'];
@@ -83,7 +83,7 @@ const aktifKisiler = (d) => d.kisiler.filter((k) => !k.silindi);
 const benId = () => { const id = sakla.oku('ibadp-ben'); return id && ortak?.durum?.kisiler.some((k) => k.id === id && !k.silindi) ? id : null; };
 
 // ---------- fiş ----------
-const CIZGILER = ['M2 13C60 7 118 17 176 10S262 8 298 12', 'M2 10C48 16 104 6 160 12S250 16 298 8', 'M2 12C70 13 96 5 170 9S244 17 298 11'];
+const CIZGILER = ['M0 13H52V10H118V13H190V9H252V12H300', 'M0 9H70V12H132V9H204V13H300', 'M0 12H44V9H150V12H226V10H300'];
 function kalemCizgisi(no, canli) {
   return svg('svg', { class: canli && !azHareket ? 'cizgi canli' : 'cizgi', viewBox: '0 0 300 22', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
     svg('path', { d: CIZGILER[no % CIZGILER.length], pathLength: 1 }));
@@ -285,7 +285,7 @@ async function gorselleriOku(dosyalar) {
   f.okunuyor = 0;
   ciz();
   try {
-    const { fisOku } = await import('./fis-oku.js?v=4');
+    const { fisOku } = await import('./fis-oku.js?v=5');
     let okunanToplam = null, yedek = 0, sonTutarsiz = false;
     for (const [i, dosya] of liste.entries()) {
       const s = await fisOku(dosya, (o) => { f.okunuyor = (i + o) / liste.length; const c = document.querySelector('.okuma progress'); if (c && form === f) c.value = f.okunuyor; });
