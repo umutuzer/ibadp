@@ -1,5 +1,5 @@
-import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum, bosSohbet } from './veri.js?v=11';
-import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, borclar, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=11';
+import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum, bosSohbet } from './veri.js?v=12';
+import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, borclar, acikPaylar, sadelestir, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=12';
 import qrcode from '../vendor/qrcode.js';
 
 const RENKLER = ['pembe', 'sari', 'mavi', 'yesil', 'turuncu', 'lila', 'beyaz'];
@@ -163,6 +163,10 @@ function odemePenceresi(fisId, kisiId) {
   const fis = d.fisler.find((f) => f.id === fisId);
   const pay = paylar(fis).find((p) => p.id === kisiId);
   const kisi = kisiBul(d, kisiId), sahip = kisiBul(d, fis.sahip);
+  if (plandakiler(d).has(`${fisId}/${kisiId}`)) {
+    planUyarisi();
+    return;
+  }
   const isaretle = (odendi) => {
     p.close();
     kaydet((s) => {
@@ -300,10 +304,11 @@ function depoFisi(id) {
 
 // ---------- borç haritası ----------
 const EN = 360, KUTU = [104, 40];
-function borcHaritasi(d, liste) {
+function borcHaritasi(d, liste, ac, herkes) {
   const oklar = liste.filter((b) => b.tutar > 0);
   const ben = benId();
-  const kisiler = [...new Set(oklar.flatMap((b) => [b.borclu, b.alacakli]))];
+  // Sıra kişi listesinden gelir: sadeleştirme açılıp kapanınca kimse yerinden oynamaz.
+  const kisiler = d.kisiler.map((k) => k.id).filter((id) => herkes.has(id));
   const n = kisiler.length, boy = n > 5 ? 420 : n > 2 ? 340 : 170;
   const yer = new Map(kisiler.map((id, i) => {
     const aci = (n === 2 ? Math.PI : -Math.PI / 2) + (i * 2 * Math.PI) / n;
@@ -312,7 +317,9 @@ function borcHaritasi(d, liste) {
   const dolu = [...yer.values()].map((p) => ({ ...p, w: KUTU[0], h: KUTU[1] }));
   const kenar = (p, dx, dy) => Math.min(dx ? (KUTU[0] / 2 + 5) / Math.abs(dx) : Infinity, dy ? (KUTU[1] / 2 + 5) / Math.abs(dy) : Infinity);
   const cizgiler = [], etiketler = [];
-  for (const b of oklar) {
+  // Kısa okların etiketi için yer az: önce onlar yerleşir, uzunlar kenara kayar.
+  const uzunluk = (b) => Math.hypot(yer.get(b.borclu).x - yer.get(b.alacakli).x, yer.get(b.borclu).y - yer.get(b.alacakli).y);
+  for (const b of [...oklar].sort((x, y) => uzunluk(x) - uzunluk(y))) {
     const p = yer.get(b.borclu), q = yer.get(b.alacakli);
     const u = Math.hypot(q.x - p.x, q.y - p.y), dx = (q.x - p.x) / u, dy = (q.y - p.y) / u;
     const s = { x: p.x + dx * kenar(p, dx, dy), y: p.y + dy * kenar(p, dx, dy) }, e = { x: q.x - dx * kenar(q, dx, dy), y: q.y - dy * kenar(q, dx, dy) };
@@ -321,14 +328,14 @@ function borcHaritasi(d, liste) {
     cizgiler.push(svg('g', { class: sinif }, svg('line', { x1: s.x, y1: s.y, x2: taban.x, y2: taban.y }),
       svg('polygon', { points: `${e.x},${e.y} ${taban.x - dy * 9},${taban.y + dx * 9} ${taban.x + dy * 9},${taban.y - dx * 9}` })));
     const yazi = para(b.tutar), w = yazi.length * 9.5 + 14, h_ = 26;
-    const secenek = [0.45, 0.55, 0.35, 0.65, 0.25, 0.75].map((t) => ({ x: s.x + (e.x - s.x) * t, y: s.y + (e.y - s.y) * t, w, h: h_ }));
+    const secenek = [0.46, 0.54, 0.4, 0.6, 0.34, 0.66, 0.28, 0.72, 0.22, 0.78].map((t) => ({ x: s.x + (e.x - s.x) * t, y: s.y + (e.y - s.y) * t, w, h: h_ }));
     const cakisma = (c) => dolu.reduce((t, o) => t + Math.max(0, (c.w + o.w) / 2 - Math.abs(c.x - o.x)) * Math.max(0, (c.h + o.h) / 2 - Math.abs(c.y - o.y)), 0);
     const c = secenek.reduce((x, y) => (cakisma(y) < cakisma(x) ? y : x));
     dolu.push(c);
     const metin = svg('text', { x: c.x, y: c.y + 7 }, yazi);
     const g = svg('g', { class: `${sinif} etiket`, role: 'button', tabindex: 0, 'aria-label': `${kisiBul(d, b.borclu).ad}, ${kime(kisiBul(d, b.alacakli).ad)} ${yazi} TL borçlu` }, svg('rect', { x: c.x - w / 2, y: c.y - h_ / 2, width: w, height: h_ }), metin);
-    g.addEventListener('click', () => borcPenceresi(b));
-    g.addEventListener('keydown', (o) => { if (o.key === 'Enter' || o.key === ' ') { o.preventDefault(); borcPenceresi(b); } });
+    g.addEventListener('click', () => ac(b));
+    g.addEventListener('keydown', (o) => { if (o.key === 'Enter' || o.key === ' ') { o.preventDefault(); ac(b); } });
     etiketler.push(g);
   }
   const kutular = kisiler.map((id) => {
@@ -339,21 +346,98 @@ function borcHaritasi(d, liste) {
   return svg('svg', { class: 'harita', viewBox: `0 0 ${EN} ${boy}`, role: 'group', 'aria-label': 'Kim kime borçlu haritası' }, ...cizgiler, ...kutular, ...etiketler);
 }
 
-function borcGorunumu(d) {
-  const liste = borclar(d.fisler);
+/** Başlamış planın kapsadığı paylar; plan bitene kadar tek tek ödenmez, fişleri değiştirilmez. */
+const plandakiler = (d) => new Set((d.plan?.paylar || []).map((p) => `${p.fis}/${p.borclu}`));
+const plandaMi = (d, fisId) => Boolean(d.plan?.paylar.some((p) => p.fis === fisId));
+
+function borcSatiri(d, b, ac) {
   const ben = benId();
-  const sirali = [...liste].sort((x, y) => ([y.borclu, y.alacakli].includes(ben) - [x.borclu, x.alacakli].includes(ben)) || y.tutar - x.tutar);
-  return h('section', { class: 'sayfa' }, h('div', { class: 'sayfa-ust' }, h('h2', {}, 'Kim kime borçlu')),
-    !liste.length ? h('div', { class: 'birak' }, h('p', {}, 'Kimsenin kimseye borcu yok. Askıya fiş asılınca borçlar burada görünür.'))
-      : [liste.some((b) => b.tutar > 0) && h('div', { class: 'tahta' }, borcHaritasi(d, liste), h('p', {}, 'Ok, parayı alacak kişiyi gösterir. Tutara dokun.')),
-        h('ul', { class: 'borc-liste' }, sirali.map((b) => h('li', {}, h('button', { type: 'button', class: `borc${b.borclu === ben ? ' benim' : ''}`, onclick: () => borcPenceresi(b) },
-          h('span', {}, b.tutar ? h('b', {}, `${kisiBul(d, b.borclu).ad}, ${kime(kisiBul(d, b.alacakli).ad)}`) : h('b', {}, `${kisiBul(d, b.borclu).ad} ve ${kisiBul(d, b.alacakli).ad} denk`), h('small', {}, `${b.fisler.length} fişten`)),
-          h('span', { class: 'tutar' }, `${para(b.tutar)} TL`))))),
-        h('p', {}, 'Karşılıklı borçlar birbirinden düşüldü. Yalnızca askıdaki ödenmemiş paylar sayılır.')]);
+  const [borclu, alacakli] = [kisiBul(d, b.borclu).ad, kisiBul(d, b.alacakli).ad];
+  return h('li', {}, h('button', { type: 'button', class: `borc${b.borclu === ben && !b.odendi ? ' benim' : ''}${b.odendi ? ' odendi' : ''}`, onclick: () => ac(b) },
+    h('span', {}, h('b', {}, b.tutar ? `${borclu}, ${kime(alacakli)}` : `${borclu} ve ${alacakli} denk`), h('small', {}, b.fisler ? `${b.fisler.length} fişten` : b.odendi ? 'gönderildi' : 'bekliyor')),
+    h('span', { class: 'tutar' }, `${para(b.tutar)} TL`), b.odendi && odemeCizgisi(false)));
+}
+
+function borcGorunumu(d) {
+  const ben = benId();
+  const benOnce = (l) => [...l].sort((x, y) => ([y.borclu, y.alacakli].includes(ben) - [x.borclu, x.alacakli].includes(ben)) || y.tutar - x.tutar);
+  const sade = sakla.oku('ibadp-sade') === '1';
+  const normal = borclar(d.fisler, sade ? plandakiler(d) : undefined);
+  const acik = acikPaylar(d.fisler);
+  const havaleler = d.plan ? d.plan.havaleler : sadelestir(acik);
+  const anahtar = h('button', { type: 'button', class: 'anahtar', role: 'switch', 'aria-checked': String(sade), onclick: () => { sakla.yaz('ibadp-sade', sade ? '' : '1'); ciz(); document.querySelector('.anahtar')?.focus({ preventScroll: true }); } }, 'Sadeleştir', h('span', { class: 'kizak' }));
+  const ust = h('div', { class: 'sayfa-ust' }, h('h2', {}, 'Borçlar'), (d.plan || normal.length > 0) && anahtar);
+  if (!d.plan && !normal.length) return h('section', { class: 'sayfa' }, ust, h('div', { class: 'birak' }, h('p', {}, 'Kimsenin kimseye borcu yok. Askıya fiş asılınca borçlar burada görünür.')));
+  const herkes = new Set([...borclar(d.fisler).filter((b) => b.tutar), ...havaleler].flatMap((b) => [b.borclu, b.alacakli]));
+  const tahta = (l, ac) => l.some((b) => b.tutar > 0) && h('div', { class: 'tahta' }, borcHaritasi(d, l, ac, herkes), h('p', {}, 'Ok, parayı alacak kişiyi gösterir. Tutara dokun.'));
+
+  if (!sade) return h('section', { class: 'sayfa' }, ust,
+    tahta(normal, borcPenceresi),
+    d.plan && h('p', { class: 'sade-bilgi' }, `Sadeleştirilmiş ödeme sürüyor, ${d.plan.havaleler.length} havaleden ${d.plan.havaleler.filter((x) => x.odendi).length} tanesi gönderildi. Burada fişlerin ilk hali görünüyor.`),
+    h('ul', { class: 'borc-liste' }, benOnce(normal).map((b) => borcSatiri(d, b, borcPenceresi))),
+    h('p', {}, 'Karşılıklı borçlar birbirinden düşüldü. Yalnızca askıdaki ödenmemiş paylar sayılır.'));
+
+  const kac = normal.filter((b) => b.tutar > 0).length, biten = havaleler.filter((x) => x.odendi).length;
+  const ac = (b) => havalePenceresi(b, acik, havaleler);
+  return h('section', { class: 'sayfa' }, ust,
+    tahta(havaleler.filter((x) => !x.odendi), ac),
+    h('p', { class: 'sade-bilgi' }, d.plan ? `${havaleler.length} havaleden ${biten} tanesi gönderildi. Hepsi bitince fişler kendiliğinden kapanır.`
+      : !havaleler.length ? 'Herkesin alacağı borcuna eşit, kimsenin para göndermesine gerek yok.'
+        : havaleler.length < kac ? `${kac} yerine ${havaleler.length} havale yetiyor. Herkesin net borcu ve alacağı aynı kalır.` : 'Zaten en az havale bu, sadeleşecek bir şey yok.'),
+    havaleler.length > 0 && h('ul', { class: 'borc-liste' }, benOnce(havaleler).map((b) => borcSatiri(d, b, ac))),
+    !havaleler.length && h('div', { class: 'dugmeler' }, h('button', { type: 'button', class: 'birincil kirmizi', onclick: () => planKaydet(acik, [], null) }, 'Fişleri kapat')),
+    d.plan && normal.length > 0 && [h('h3', { class: 'ara-baslik' }, 'Sonradan asılan fişler'), h('ul', { class: 'borc-liste' }, benOnce(normal).map((b) => borcSatiri(d, b, borcPenceresi)))]);
+}
+
+/**
+ * Bir havaleyi gönderildi / gönderilmedi yapar. İlk havalede plan sabitlenir ki sonradan asılan
+ * fişler tutarları değiştirmesin. Son havale de gidince planın kapsadığı bütün paylar ödenmiş olur.
+ */
+function planKaydet(acik, havaleler, havale) {
+  const planId = durum().plan?.id || yeniId();
+  let sonuc = '';
+  kaydet((s) => {
+    sonuc = '';
+    if (!s.plan) {
+      const simdi = new Map(acikPaylar(s.fisler).map((p) => [`${p.fis}/${p.borclu}`, p.tutar]));
+      if ((havale && havale.odendi) || acik.some((p) => simdi.get(`${p.fis}/${p.borclu}`) !== p.tutar)) { sonuc = 'eski'; return; }
+      s.plan = { id: planId, paylar: acik.map(({ fis, borclu, tutar }) => ({ fis, borclu, tutar })), havaleler: havaleler.map((x) => ({ ...x })) };
+    }
+    const x = havale && s.plan.havaleler.find((y) => y.borclu === havale.borclu && y.alacakli === havale.alacakli && y.tutar === havale.tutar);
+    if (havale && !x) { sonuc = 'eski'; return; }
+    if (x) { if (havale.odendi) delete x.odendi; else x.odendi ||= Date.now(); }
+    if (s.plan.havaleler.every((y) => y.odendi)) {
+      for (const p of s.plan.paylar) {
+        const f = s.fisler.find((y) => y.id === p.fis);
+        if (!f) continue;
+        f.odendi[p.borclu] ||= Date.now();
+        f.bitti = hepsiOdendi(f) ? f.bitti || Date.now() : null;
+      }
+      delete s.plan;
+      sonuc = 'bitti';
+    } else if (!s.plan.havaleler.some((y) => y.odendi)) delete s.plan;
+  }).then(() => bildir(sonuc === 'eski' ? 'Borçlar bu arada değişti, listeye yeniden bak.' : sonuc === 'bitti' ? 'Bütün hesaplar kapandı' : havale.odendi ? 'Geri alındı' : 'Gönderildi olarak işaretlendi', sonuc === 'eski'), () => {});
+}
+
+function planUyarisi() {
+  const q = pencere('Sadeleştirilmiş ödemede', h('p', {}, 'Bu borç, başlamış ödeme planının içinde. Ayrıca ödersen iki kez para gidebilir.'),
+    h('div', { class: 'dugmeler' }, h('button', { type: 'button', class: 'birincil', onclick: () => { q.close(); sakla.yaz('ibadp-sade', '1'); gec('borc'); } }, 'Plana git')));
+}
+
+function havalePenceresi(b, acik, havaleler) {
+  const d = durum();
+  const borclu = kisiBul(d, b.borclu), alacakli = kisiBul(d, b.alacakli);
+  const p = pencere(`${kime(alacakli.ad)} ${para(b.tutar)} TL`,
+    h('p', {}, b.odendi ? `${borclu.ad} bu parayı gönderdi.` : `${borclu.ad} gönderecek. Aradaki ödemeler kalktığı için bu tutar tek bir fişe denk gelmeyebilir.`),
+    !b.odendi && ibanKutusu(alacakli, b.tutar),
+    !b.odendi && !d.plan && h('p', {}, 'İlk havaleyi işaretleyince bu plan sabitlenir. Hepsi bitene kadar plandaki fişler tek tek ödenemez ve değiştirilemez.'),
+    h('div', { class: 'dugmeler' }, h('button', { type: 'button', class: b.odendi ? 'ikincil' : 'birincil kirmizi', onclick: () => { p.close(); planKaydet(acik, havaleler, b); } }, b.odendi ? 'Gönderilmedi, geri al' : 'Gönderildi')));
 }
 
 function borcPenceresi(b) {
   const d = durum();
+  const planli = plandakiler(d);
+  if (b.fisler.some((x) => planli.has(`${x.id}/${x.borclu}`))) { planUyarisi(); return; }
   const borclu = kisiBul(d, b.borclu), alacakli = kisiBul(d, b.alacakli);
   const karsilikli = b.fisler.some((x) => x.borclu !== b.borclu);
   const p = pencere(b.tutar ? `${kime(alacakli.ad)} ${para(b.tutar)} TL` : `${borclu.ad} ve ${alacakli.ad} denk`,
@@ -463,6 +547,7 @@ if (window.visualViewport) {
 // ---------- fiş formu ----------
 function formuAc(fis) {
   const d = durum();
+  if (fis && plandaMi(d, fis.id)) { bildir('Bu fiş başlamış ödeme planında. Plan bitince ya da havaleler geri alınınca değiştirebilirsin.', true); return; }
   if (!fis && !aktifKisiler(d).length) { gec('ibanlar'); bildir('Önce kendini ekle.', true); return; }
   form = fis
     ? { id: fis.id, yer: fis.yer, tarih: fis.tarih, sahip: fis.sahip, kalemler: structuredClone(fis.kalemler), toplam: fis.toplam, bolme: fis.bolme, eski: fis, gorseller: [] }
@@ -481,7 +566,7 @@ async function gorselleriOku(dosyalar) {
   f.okunuyor = 0;
   ciz();
   try {
-    const { fisOku } = await import('./fis-oku.js?v=11');
+    const { fisOku } = await import('./fis-oku.js?v=12');
     let okunanToplam = null, yedek = 0, sonTutarsiz = false;
     for (const [i, dosya] of liste.entries()) {
       const s = await fisOku(dosya, (o) => { f.okunuyor = (i + o) / liste.length; const c = document.querySelector('.okuma progress'); if (c && form === f) c.value = f.okunuyor; }, [...new Set(durum().fisler.map((x) => x.yer))].filter((x) => x !== 'Sipariş'));

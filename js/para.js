@@ -47,16 +47,66 @@ export function paylar(fis) {
 export const odendiMi = (fis, pay) => pay.id === fis.sahip || pay.tutar === 0 || Boolean(fis.odendi[pay.id]);
 export const hepsiOdendi = (fis) => paylar(fis).every((p) => odendiMi(fis, p));
 
+/** Askıdaki ödenmemiş paylar. haric: başlamış bir ödeme planının kapsadığı "fiş/kişi" anahtarları. */
+export function acikPaylar(fisler, haric = new Set()) {
+  return fisler.filter((f) => !f.bitti).flatMap((f) => paylar(f).filter((p) => !odendiMi(f, p) && !haric.has(`${f.id}/${p.id}`))
+    .map((p) => ({ fis: f.id, borclu: p.id, alacakli: f.sahip, tutar: p.tutar })));
+}
+
+/**
+ * Borçları en az sayıda havaleye indirir. Herkesin net durumu değişmez, yalnızca aradaki
+ * ödemeler kalkar. Kendi içinde kapanan gruplar ne kadar çoksa havale o kadar azdır.
+ */
+export function sadelestir(acik) {
+  const net = new Map();
+  for (const p of acik) { net.set(p.borclu, (net.get(p.borclu) || 0) - p.tutar); net.set(p.alacakli, (net.get(p.alacakli) || 0) + p.tutar); }
+  const k = [...net].filter(([, t]) => t).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const n = k.length;
+  let gruplar = n ? [k] : [];
+  if (n > 2 && n <= 12) {
+    const top = new Array(1 << n).fill(0), en = new Array(1 << n).fill(0), once = new Array(1 << n).fill(-1);
+    for (let m = 1; m < 1 << n; m++) {
+      const b = 31 - Math.clz32(m & -m);
+      top[m] = top[m & (m - 1)] + k[b][1];
+      for (let j = 0; j < n; j++) if (m >> j & 1 && (once[m] < 0 || en[m ^ (1 << j)] > en[once[m]])) once[m] = m ^ (1 << j);
+      en[m] = en[once[m]] + (top[m] === 0 ? 1 : 0);
+    }
+    gruplar = [];
+    let grup = [];
+    for (let m = (1 << n) - 1; m; m = once[m]) {
+      if (top[m] === 0 && grup.length) { gruplar.push(grup); grup = []; }
+      grup.push(k[Math.log2(m ^ once[m])]);
+    }
+    if (grup.length) gruplar.push(grup);
+  }
+  const sonuc = [];
+  for (const g of gruplar) {
+    const v = g.filter((x) => x[1] < 0).map(([id, t]) => ({ id, t: -t })), a = g.filter((x) => x[1] > 0).map(([id, t]) => ({ id, t }));
+    while (v.length && a.length) {
+      v.sort((x, y) => y.t - x.t); a.sort((x, y) => y.t - x.t);
+      // Tutarı birebir tutan çift varsa önce o kapanır.
+      let [x, y] = [v[0], a[0]];
+      for (const q of v) { const e = a.find((z) => z.t === q.t); if (e) { [x, y] = [q, e]; break; } }
+      const t = Math.min(x.t, y.t);
+      sonuc.push({ borclu: x.id, alacakli: y.id, tutar: t });
+      x.t -= t; y.t -= t;
+      if (!x.t) v.splice(v.indexOf(x), 1);
+      if (!y.t) a.splice(a.indexOf(y), 1);
+    }
+  }
+  return sonuc.sort((x, y) => y.tutar - x.tutar);
+}
+
 /**
  * Askıdaki fişlerden kimin kime borçlu olduğu. Karşılıklı borçlar birbirinden düşülür:
  * her ikili için tek satır kalır. fisler, hesabı oluşturan payları işaretleriyle taşır.
  */
-export function borclar(fisler) {
+export function borclar(fisler, haric = new Set()) {
   const ikili = new Map();
   for (const f of fisler) {
     if (f.bitti) continue;
     for (const p of paylar(f)) {
-      if (odendiMi(f, p)) continue;
+      if (odendiMi(f, p) || haric.has(`${f.id}/${p.id}`)) continue;
       const [a, b] = [p.id, f.sahip].sort();
       const k = `${a}|${b}`;
       if (!ikili.has(k)) ikili.set(k, { a, b, net: 0, fisler: [] });
