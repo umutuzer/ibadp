@@ -1,5 +1,5 @@
-import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js?v=9';
-import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=9';
+import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js?v=10';
+import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=10';
 import qrcode from '../vendor/qrcode.js';
 
 const RENKLER = ['pembe', 'sari', 'mavi', 'yesil', 'turuncu', 'lila', 'beyaz'];
@@ -97,6 +97,10 @@ function fisKagidi(d, fis) {
       h('h3', {}, fis.yer),
       h('p', { class: 'ust-bilgi' }, tarihYaz(fis.tarih)),
       h('p', { class: 'ust-bilgi' }, 'Ödeyen: ', h('b', {}, sahip.ad)),
+      sahip.iban && h('div', { class: 'fis-iban' },
+        h('p', { class: 'iban' }, ibanYaz(sahip.iban)),
+        h('p', {}, [sahip.hesapAdi, banka(sahip.iban)].filter(Boolean).join(', ')),
+        h('button', { type: 'button', class: 'ikincil', onclick: () => kopyala(ibanTemizle(sahip.iban), 'IBAN') }, 'IBAN\'ı kopyala')),
       h('ul', { class: 'kalemler' }, fis.kalemler.map((k) => h('li', {},
         h('span', { class: 'satir' }, h('span', { class: 'ad' }, k.ad), h('span', { class: 'nokta' }), h('span', { class: 'tutar' }, para(k.fiyat))),
         h('span', { class: 'kimler' }, k.kisiler.length === pay.length && pay.length > 2 ? 'herkes' : k.kisiler.map((id) => kisiBul(d, id).ad).join(', ')))),
@@ -311,7 +315,7 @@ async function gorselleriOku(dosyalar) {
   f.okunuyor = 0;
   ciz();
   try {
-    const { fisOku } = await import('./fis-oku.js?v=9');
+    const { fisOku } = await import('./fis-oku.js?v=10');
     let okunanToplam = null, yedek = 0, sonTutarsiz = false;
     for (const [i, dosya] of liste.entries()) {
       const s = await fisOku(dosya, (o) => { f.okunuyor = (i + o) / liste.length; const c = document.querySelector('.okuma progress'); if (c && form === f) c.value = f.okunuyor; }, [...new Set(durum().fisler.map((x) => x.yer))].filter((x) => x !== 'Sipariş'));

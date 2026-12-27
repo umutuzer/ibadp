@@ -76,6 +76,11 @@ body:has(.form)::before { background: url(gorsel/duvar.png) 50% 0 / 288px 288px;
 .kilit { padding-top: 6vh; }
 .kagit.bos h1 { font: 700 38px/1 var(--tabela); }
 
+/* fişteki IBAN */
+.fis-iban { margin: 10px -8px 0; padding: 10px 6px 8px; text-align: center; background: rgb(255 246 214 / .55); }
+.fis-iban .iban { font-size: clamp(19px, 5.6vw, 22px); letter-spacing: .02em; }
+.fis-iban .ikincil { min-height: 42px; margin-top: 10px; font-family: var(--yazi); font-size: 22px; }
+
 /* küçük fişler */
 .goz:has(.kucuk) { width: 226px; padding-inline: 11px; }
 .kucuk { display: block; width: 100%; text-align: left; transition: translate .12s steps(3); }
