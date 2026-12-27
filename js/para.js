@@ -47,6 +47,28 @@ export function paylar(fis) {
 export const odendiMi = (fis, pay) => pay.id === fis.sahip || pay.tutar === 0 || Boolean(fis.odendi[pay.id]);
 export const hepsiOdendi = (fis) => paylar(fis).every((p) => odendiMi(fis, p));
 
+/**
+ * Askıdaki fişlerden kimin kime borçlu olduğu. Karşılıklı borçlar birbirinden düşülür:
+ * her ikili için tek satır kalır. fisler, hesabı oluşturan payları işaretleriyle taşır.
+ */
+export function borclar(fisler) {
+  const ikili = new Map();
+  for (const f of fisler) {
+    if (f.bitti) continue;
+    for (const p of paylar(f)) {
+      if (odendiMi(f, p)) continue;
+      const [a, b] = [p.id, f.sahip].sort();
+      const k = `${a}|${b}`;
+      if (!ikili.has(k)) ikili.set(k, { a, b, net: 0, fisler: [] });
+      const x = ikili.get(k);
+      x.net += p.id === a ? p.tutar : -p.tutar;
+      x.fisler.push({ id: f.id, yer: f.yer, borclu: p.id, tutar: p.tutar });
+    }
+  }
+  return [...ikili.values()].map(({ a, b, net, fisler: l }) => ({ borclu: net >= 0 ? a : b, alacakli: net >= 0 ? b : a, tutar: Math.abs(net), fisler: l }))
+    .sort((x, y) => y.tutar - x.tutar);
+}
+
 export const ibanTemizle = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 export const ibanYaz = (s) => ibanTemizle(s).replace(/(.{4})(?=.)/g, '$1 ');
 

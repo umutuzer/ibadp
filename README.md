@@ -1,4 +1,4 @@
-# ibadp
+# ibADP
 
 Ortak siparişlerin fişlerini asan, kimin kime ne kadar ödeyeceğini gösteren site. Yalnızca QR kod ya da onun bağlantısıyla açılır.
 
@@ -7,6 +7,8 @@ Ortak siparişlerin fişlerini asan, kimin kime ne kadar ödeyeceğini gösteren
 - **Fiş as:** Siparişin ekran görüntüsünü seç. Ürünler, fiyatlar ve toplam cihazın içinde okunur. Kimin ne yediğini işaretle, fiş askıya asılsın.
 - **Öde:** Fişteki adına dokun, IBAN'ı ve tutarı kopyala, "Ödendi, üstünü çiz" de.
 - **Depo:** Fişteki herkesin üstü çizilince fiş, parayı ödeyen kişinin deposuna iner.
+- **Borçlar:** Kimin kime toplam ne kadar borçlu olduğunu harita ve liste olarak gösterir; karşılıklı borçlar düşülür.
+- **Sohbet:** QR'ı olan herkesin gördüğü ortak sohbet. Son 200 mesaj şifreli olarak gizli depoda durur.
 
 ## Kurulum
 

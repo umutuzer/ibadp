@@ -148,6 +148,39 @@ summary::-webkit-details-marker { color: currentColor; }
 .soru .form-alt .baglanti { color: #8a3b17; font-size: 20px; line-height: 1.05; }
 .soru-kart .kirmizi-yazi { justify-self: start; color: #a5231c; }
 
+/* borç haritası: çerçeveli yazı tahtası */
+.tahta { max-width: 620px; margin: 4px 4px 26px; padding: 18px 10px 14px; background: #24352f; border: 8px solid #8f6040; box-shadow: 0 0 0 4px var(--gece), inset 0 0 0 3px #17241f; text-align: center; }
+.tahta p { margin-top: 10px; font-size: 20px; opacity: .85; }
+.harita { display: block; width: 100%; height: auto; overflow: visible; }
+.harita text { font: 400 22px var(--yazi); text-anchor: middle; letter-spacing: .04em; fill: var(--kahve); }
+.ok line { stroke: #cfd8bf; stroke-width: 4; } .ok polygon { fill: #cfd8bf; }
+.ok.borcum line { stroke: #ff8d73; } .ok.borcum polygon { fill: #ff8d73; }
+.ok.alacagim line { stroke: #9fe08a; } .ok.alacagim polygon { fill: #9fe08a; }
+.etiket { cursor: pointer; } .etiket rect { fill: #17241f; stroke: #cfd8bf; stroke-width: 2; }
+.harita .etiket text { fill: #fff3cf; font-size: 20px; }
+.etiket.borcum rect { stroke: #ff8d73; } .etiket.alacagim rect { stroke: #9fe08a; }
+.dugum rect { fill: var(--kagit); stroke: var(--gece); stroke-width: 4; } .dugum.ben rect { stroke: var(--amber); }
+.borc-liste { display: grid; gap: 14px; max-width: 620px; margin: 4px 4px 20px; }
+.borc { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 60px; padding: 9px 16px; text-align: left; color: var(--kahve); background: var(--krem); box-shadow: 0 -4px var(--gece), 0 4px var(--gece), -4px 0 var(--gece), 4px 0 var(--gece), inset 0 -4px rgb(80 30 10 / .18); }
+.borc.benim { background: #f6d77c; } .borc:hover { filter: brightness(1.05); }
+.borc b { display: block; font-weight: 400; font-size: 25px; } .borc small { font-size: 19px; opacity: .8; } .borc .tutar { font-size: 27px; }
+
+/* sohbet */
+body:has(.sohbet)::before { background: url(gorsel/duvar.png) 50% 0 / 288px 288px; }
+.sohbet { max-width: 720px; margin: 0 auto; padding-bottom: 100px; }
+.mesajlar { display: flex; flex-direction: column; gap: 10px; padding-inline: 4px; }
+.gun, .sohbet-bos { align-self: center; margin: 12px 0 4px; padding: 4px 14px; font-size: 20px; background: #24352f; }
+.mesaj { align-self: flex-start; max-width: 82%; padding: 8px 13px 6px; color: var(--kahve); background: var(--kagit); box-shadow: 0 -3px var(--gece), 0 3px var(--gece), -3px 0 var(--gece), 3px 0 var(--gece); }
+.mesaj.benden { align-self: flex-end; }
+.mesaj b { display: block; font-weight: 400; font-size: 20px; opacity: .72; }
+.mesaj p { overflow-wrap: anywhere; white-space: pre-wrap; }
+.mesaj-alt { display: flex; justify-content: flex-end; gap: 12px; font-size: 18px; opacity: .72; }
+.mesaj-alt button { min-height: 28px; padding: 0 4px; text-decoration: underline; }
+.yaz { position: fixed; z-index: 13; inset: auto 0 0; display: flex; align-items: center; gap: 12px; padding: 12px var(--kenar) calc(12px + env(safe-area-inset-bottom)); background: #e3c79b; border-top: 4px solid var(--gece); }
+.yaz input { flex: 1 1 0; }
+.rozet { display: inline-block; min-width: 24px; margin-left: 6px; padding: 0 5px; font-size: 18px; line-height: 23px; text-align: center; color: #fff3dc; background: #cf2f2a; }
+.dar { display: none; }
+
 /* depo */
 .sis::before { width: 6px; left: calc(50% - 3px); background: linear-gradient(90deg, #f4e2b0 50%, #a8782f 0); clip-path: none; }
 .sis::after { height: 18px; border-radius: 0; background: #8f6040; box-shadow: inset 0 6px #b07d50, 0 4px var(--gece); }
@@ -171,7 +204,14 @@ summary::-webkit-details-marker { color: currentColor; }
   body:has(.form)::before { background-size: 192px 192px; background-position: 50% 0; }
   .tepe { padding-block: 4px 8px; }
   .tepe nav { background: #3a2118; border-top: 4px solid var(--gece); box-shadow: inset 0 4px #6b3d22; padding-top: 10px; }
-  .tepe nav .as { min-height: 42px; }
+  .tepe nav .as { min-height: 42px; order: 0; flex: 1.35; padding-inline: 4px; }
+  .tepe nav button { position: relative; padding-inline: 2px; }
+  .tepe nav button:nth-child(2) { order: 0; } .tepe nav button:nth-child(4), .tepe nav button:nth-child(5) { order: 1; }
+  .genis { display: none; } .dar { display: inline-block; }
+  .rozet { position: absolute; top: -7px; right: 0; margin: 0; }
+  .yaz { bottom: calc(75px + env(safe-area-inset-bottom)); padding-bottom: 12px; }
+  .klavye .yaz { bottom: var(--klavye, 0px); } .klavye .tepe nav { display: none; }
+  .sohbet { padding-bottom: 180px; }
   .ray { padding-top: 62px; background: url(gorsel/lamba.png) 50% 0 / 176px 56px repeat-x, radial-gradient(ellipse 86px 50px at 50% 50px, rgb(255 206 110 / .5), rgb(255 180 80 / .16) 60%, transparent) 50% 0 / 176px 120px repeat-x; }
   .kilit .ray { padding-top: 62px; }
   .pencere { border-width: 4px 0 0; }

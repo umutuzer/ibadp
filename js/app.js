@@ -1,5 +1,5 @@
-import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js?v=10';
-import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=10';
+import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum, bosSohbet } from './veri.js?v=11';
+import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, borclar, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=11';
 import qrcode from '../vendor/qrcode.js';
 
 const RENKLER = ['pembe', 'sari', 'mavi', 'yesil', 'turuncu', 'lila', 'beyaz'];
@@ -8,6 +8,7 @@ const kok = document.getElementById('uygulama');
 const azHareket = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let ortak = null;
+let sohbet = null;
 let gorunum = 'aski';
 let depoKisi = null;
 let form = null;
@@ -146,6 +147,17 @@ function buyukFis(id) {
   p.addEventListener('click', (e) => { if (e.target.closest('.pay:not(:disabled), .duzenle') || !e.target.closest('.fis')) p.close(); }, true);
 }
 
+function ibanKutusu(sahip, tutar) {
+  if (!sahip.iban) return h('p', { class: 'uyari' }, `${kimin(sahip.ad)} IBAN'ı kayıtlı değil. IBAN'lar sayfasından ekleyebilirsiniz.`);
+  return h('div', { class: 'iban-kutu' },
+    h('p', { class: 'iban' }, ibanYaz(sahip.iban)),
+    h('p', {}, [sahip.hesapAdi, banka(sahip.iban)].filter(Boolean).join(', ')),
+    h('div', { class: 'dugmeler' },
+      h('button', { type: 'button', class: 'ikincil', onclick: () => kopyala(ibanTemizle(sahip.iban), 'IBAN') }, 'IBAN\'ı kopyala'),
+      h('button', { type: 'button', class: 'ikincil', onclick: () => kopyala(para(tutar).replace(/\./g, ''), 'Tutar') }, 'Tutarı kopyala'),
+      sahip.hesapAdi && h('button', { type: 'button', class: 'ikincil', onclick: () => kopyala(sahip.hesapAdi, 'Ad soyad') }, 'Ad soyadı kopyala')));
+}
+
 function odemePenceresi(fisId, kisiId) {
   const d = durum();
   const fis = d.fisler.find((f) => f.id === fisId);
@@ -169,15 +181,7 @@ function odemePenceresi(fisId, kisiId) {
   }
   p = pencere(`${kime(sahip.ad)} ${para(pay.tutar)} TL`,
     h('p', {}, `${fis.yer} fişinden ${kimin(kisi.ad)} payı.`),
-    sahip.iban
-      ? h('div', { class: 'iban-kutu' },
-        h('p', { class: 'iban' }, ibanYaz(sahip.iban)),
-        h('p', {}, [sahip.hesapAdi, banka(sahip.iban)].filter(Boolean).join(', ')),
-        h('div', { class: 'dugmeler' },
-          h('button', { type: 'button', class: 'ikincil', onclick: () => kopyala(ibanTemizle(sahip.iban), 'IBAN') }, 'IBAN\'ı kopyala'),
-          h('button', { type: 'button', class: 'ikincil', onclick: () => kopyala(para(pay.tutar).replace(/\./g, ''), 'Tutar') }, 'Tutarı kopyala'),
-          sahip.hesapAdi && h('button', { type: 'button', class: 'ikincil', onclick: () => kopyala(sahip.hesapAdi, 'Ad soyad') }, 'Ad soyadı kopyala')))
-      : h('p', { class: 'uyari' }, `${kimin(sahip.ad)} IBAN'ı kayıtlı değil. IBAN'lar sayfasından ekleyebilirsiniz.`),
+    ibanKutusu(sahip, pay.tutar),
     h('div', { class: 'dugmeler' }, h('button', { type: 'button', class: 'birincil kirmizi', onclick: () => isaretle(true) }, 'Ödendi, üstünü çiz')));
 }
 
@@ -294,6 +298,168 @@ function depoFisi(id) {
   p.addEventListener('click', (e) => { if (e.target.closest('.pay, .duzenle')) p.close(); }, true);
 }
 
+// ---------- borç haritası ----------
+const EN = 360, KUTU = [104, 40];
+function borcHaritasi(d, liste) {
+  const oklar = liste.filter((b) => b.tutar > 0);
+  const ben = benId();
+  const kisiler = [...new Set(oklar.flatMap((b) => [b.borclu, b.alacakli]))];
+  const n = kisiler.length, boy = n > 5 ? 420 : n > 2 ? 340 : 170;
+  const yer = new Map(kisiler.map((id, i) => {
+    const aci = (n === 2 ? Math.PI : -Math.PI / 2) + (i * 2 * Math.PI) / n;
+    return [id, { x: EN / 2 + 122 * Math.cos(aci), y: boy / 2 + (boy / 2 - 30) * Math.sin(aci) }];
+  }));
+  const dolu = [...yer.values()].map((p) => ({ ...p, w: KUTU[0], h: KUTU[1] }));
+  const kenar = (p, dx, dy) => Math.min(dx ? (KUTU[0] / 2 + 5) / Math.abs(dx) : Infinity, dy ? (KUTU[1] / 2 + 5) / Math.abs(dy) : Infinity);
+  const cizgiler = [], etiketler = [];
+  for (const b of oklar) {
+    const p = yer.get(b.borclu), q = yer.get(b.alacakli);
+    const u = Math.hypot(q.x - p.x, q.y - p.y), dx = (q.x - p.x) / u, dy = (q.y - p.y) / u;
+    const s = { x: p.x + dx * kenar(p, dx, dy), y: p.y + dy * kenar(p, dx, dy) }, e = { x: q.x - dx * kenar(q, dx, dy), y: q.y - dy * kenar(q, dx, dy) };
+    const taban = { x: e.x - dx * 13, y: e.y - dy * 13 };
+    const sinif = b.borclu === ben ? 'ok borcum' : b.alacakli === ben ? 'ok alacagim' : 'ok';
+    cizgiler.push(svg('g', { class: sinif }, svg('line', { x1: s.x, y1: s.y, x2: taban.x, y2: taban.y }),
+      svg('polygon', { points: `${e.x},${e.y} ${taban.x - dy * 9},${taban.y + dx * 9} ${taban.x + dy * 9},${taban.y - dx * 9}` })));
+    const yazi = para(b.tutar), w = yazi.length * 9.5 + 14, h_ = 26;
+    const secenek = [0.45, 0.55, 0.35, 0.65, 0.25, 0.75].map((t) => ({ x: s.x + (e.x - s.x) * t, y: s.y + (e.y - s.y) * t, w, h: h_ }));
+    const cakisma = (c) => dolu.reduce((t, o) => t + Math.max(0, (c.w + o.w) / 2 - Math.abs(c.x - o.x)) * Math.max(0, (c.h + o.h) / 2 - Math.abs(c.y - o.y)), 0);
+    const c = secenek.reduce((x, y) => (cakisma(y) < cakisma(x) ? y : x));
+    dolu.push(c);
+    const metin = svg('text', { x: c.x, y: c.y + 7 }, yazi);
+    const g = svg('g', { class: `${sinif} etiket`, role: 'button', tabindex: 0, 'aria-label': `${kisiBul(d, b.borclu).ad}, ${kime(kisiBul(d, b.alacakli).ad)} ${yazi} TL borçlu` }, svg('rect', { x: c.x - w / 2, y: c.y - h_ / 2, width: w, height: h_ }), metin);
+    g.addEventListener('click', () => borcPenceresi(b));
+    g.addEventListener('keydown', (o) => { if (o.key === 'Enter' || o.key === ' ') { o.preventDefault(); borcPenceresi(b); } });
+    etiketler.push(g);
+  }
+  const kutular = kisiler.map((id) => {
+    const k = kisiBul(d, id), p = yer.get(id);
+    const ad = k.ad.length > 10 ? `${k.ad.slice(0, 9)}…` : k.ad;
+    return svg('g', { class: `dugum ${k.renk}${id === ben ? ' ben' : ''}` }, svg('rect', { x: p.x - KUTU[0] / 2, y: p.y - KUTU[1] / 2, width: KUTU[0], height: KUTU[1] }), svg('text', { x: p.x, y: p.y + 8 }, ad));
+  });
+  return svg('svg', { class: 'harita', viewBox: `0 0 ${EN} ${boy}`, role: 'group', 'aria-label': 'Kim kime borçlu haritası' }, ...cizgiler, ...kutular, ...etiketler);
+}
+
+function borcGorunumu(d) {
+  const liste = borclar(d.fisler);
+  const ben = benId();
+  const sirali = [...liste].sort((x, y) => ([y.borclu, y.alacakli].includes(ben) - [x.borclu, x.alacakli].includes(ben)) || y.tutar - x.tutar);
+  return h('section', { class: 'sayfa' }, h('div', { class: 'sayfa-ust' }, h('h2', {}, 'Kim kime borçlu')),
+    !liste.length ? h('div', { class: 'birak' }, h('p', {}, 'Kimsenin kimseye borcu yok. Askıya fiş asılınca borçlar burada görünür.'))
+      : [liste.some((b) => b.tutar > 0) && h('div', { class: 'tahta' }, borcHaritasi(d, liste), h('p', {}, 'Ok, parayı alacak kişiyi gösterir. Tutara dokun.')),
+        h('ul', { class: 'borc-liste' }, sirali.map((b) => h('li', {}, h('button', { type: 'button', class: `borc${b.borclu === ben ? ' benim' : ''}`, onclick: () => borcPenceresi(b) },
+          h('span', {}, b.tutar ? h('b', {}, `${kisiBul(d, b.borclu).ad}, ${kime(kisiBul(d, b.alacakli).ad)}`) : h('b', {}, `${kisiBul(d, b.borclu).ad} ve ${kisiBul(d, b.alacakli).ad} denk`), h('small', {}, `${b.fisler.length} fişten`)),
+          h('span', { class: 'tutar' }, `${para(b.tutar)} TL`))))),
+        h('p', {}, 'Karşılıklı borçlar birbirinden düşüldü. Yalnızca askıdaki ödenmemiş paylar sayılır.')]);
+}
+
+function borcPenceresi(b) {
+  const d = durum();
+  const borclu = kisiBul(d, b.borclu), alacakli = kisiBul(d, b.alacakli);
+  const karsilikli = b.fisler.some((x) => x.borclu !== b.borclu);
+  const p = pencere(b.tutar ? `${kime(alacakli.ad)} ${para(b.tutar)} TL` : `${borclu.ad} ve ${alacakli.ad} denk`,
+    h('p', {}, b.tutar ? `${kimin(borclu.ad)} toplam borcu${karsilikli ? ', karşılıklı borçlar düşülünce' : ''}.` : 'Birbirlerine borçları eşit, para göndermeye gerek yok.'),
+    h('ul', { class: 'bulunan' }, b.fisler.map((x) => h('li', { class: 'satir' }, h('span', { class: 'ad' }, karsilikli ? `${x.yer} (${kisiBul(d, x.borclu).ad})` : x.yer), h('span', { class: 'nokta' }), h('span', { class: 'tutar' }, `${x.borclu === b.borclu ? '' : '-'}${para(x.tutar)}`)))),
+    b.tutar > 0 && ibanKutusu(alacakli, b.tutar),
+    h('div', { class: 'dugmeler' }, h('button', { type: 'button', class: 'birincil kirmizi', onclick: () => {
+      p.close();
+      kaydet((s) => {
+        for (const x of b.fisler) {
+          const f = s.fisler.find((y) => y.id === x.id);
+          if (!f) continue;
+          // Pencere açıkken fiş değiştiyse yeni tutar ödenmiş sayılmaz.
+          if (!paylar(f).some((y) => y.id === x.borclu && y.tutar === x.tutar)) continue;
+          f.odendi[x.borclu] ||= Date.now();
+          f.bitti = hepsiOdendi(f) ? f.bitti || Date.now() : null;
+        }
+      }, b.fisler.length > 1 ? `${b.fisler.length} payın üstü çizildi` : 'Üstü çizildi').catch(() => {});
+    } }, b.tutar ? 'Ödendi, hepsinin üstünü çiz' : 'Hepsinin üstünü çiz')));
+}
+
+// ---------- sohbet ----------
+const EN_COK_MESAJ = 200;
+let taslak = '';
+const mesajlar = () => sohbet?.durum?.mesajlar || [];
+const okunmamis = () => { const son = Number(sakla.oku('ibadp-okundu')) || 0; return mesajlar().filter((m) => m.t > son && m.kim !== benId()).length; };
+function okunduYaz() { const son = mesajlar().at(-1); if (son && !document.hidden) sakla.yaz('ibadp-okundu', String(son.t)); }
+
+function mesajListesi(d) {
+  const liste = mesajlar(), ben = benId();
+  if (!liste.length) return [h('p', { class: 'sohbet-bos' }, 'Henüz mesaj yok. İlkini sen yaz.')];
+  let gun = '', onceki_ = null;
+  return liste.flatMap((m) => {
+    const t = new Date(m.t), g = t.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' });
+    const k = kisiBul(d, m.kim), yeniGun = g !== gun;
+    const ad = m.kim !== ben && (yeniGun || onceki_ !== m.kim);
+    gun = g; onceki_ = m.kim;
+    return [yeniGun && h('p', { class: 'gun' }, g),
+      h('div', { class: `mesaj ${k.renk}${m.kim === ben ? ' benden' : ''}` }, ad && h('b', {}, k.ad), h('p', {}, m.m),
+        h('span', { class: 'mesaj-alt' }, t.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
+          m.kim === ben && h('button', { type: 'button', 'aria-label': 'Mesajı sil', onclick: () => {
+            if (!confirm('Mesaj herkes için silinsin mi?')) return;
+            sohbet.degistir((s) => { s.mesajlar = s.mesajlar.filter((x) => x.id !== m.id); }).catch((e) => bildir(`Silinemedi. ${hataMetni(e)}`, true));
+          } }, 'Sil')))].filter(Boolean);
+  });
+}
+
+function sohbetTazele(alta) {
+  const el = document.querySelector('.mesajlar');
+  if (gorunum !== 'sohbet' || !el || !ortak?.durum) { rozetCiz(); return; }
+  const dipte = scrollY + innerHeight > document.documentElement.scrollHeight - 140;
+  el.replaceChildren(...mesajListesi(ortak.durum));
+  okunduYaz();
+  rozetCiz();
+  if (alta || dipte) scrollTo(0, document.documentElement.scrollHeight);
+}
+function rozetCiz() {
+  const n = okunmamis();
+  for (const r of document.querySelectorAll('.rozet')) { r.textContent = n > 99 ? '99+' : String(n); r.hidden = !n; }
+}
+
+function sohbetGorunumu(d) {
+  const kutu = h('input', { value: taslak, maxLength: 500, placeholder: 'Mesaj yaz', 'aria-label': 'Mesaj', autocomplete: 'off', enterKeyHint: 'send', oninput: () => { taslak = kutu.value; } });
+  const gonder = async (e) => {
+    e.preventDefault();
+    const m = kutu.value.trim();
+    if (!m) return;
+    if (!benId()) { benPenceresi(); return; }
+    if (!sohbet?.sunucu) await sohbetYokla();
+    if (!sohbet?.sunucu) { bildir('Sohbete bağlanılamadı, birazdan tekrar dene.', true); return; }
+    const mesaj = { id: yeniId(), kim: benId(), m, t: Date.now() };
+    kutu.value = taslak = '';
+    sohbet.degistir((s) => { if (!s.mesajlar.some((x) => x.id === mesaj.id)) s.mesajlar = [...s.mesajlar, mesaj].slice(-EN_COK_MESAJ); }).catch((x) => {
+      if (!taslak) { taslak = m; const k = document.querySelector('.yaz input'); if (k) k.value = m; }
+      bildir(`Gönderilemedi. ${hataMetni(x)}`, true);
+    });
+    sohbetTazele(true);
+    kutu.focus();
+  };
+  setTimeout(() => sohbetTazele(true));
+  sohbetYokla();
+  return h('section', { class: 'sayfa sohbet' }, h('div', { class: 'mesajlar', role: 'log', 'aria-live': 'polite' }, mesajListesi(d)),
+    h('form', { class: 'yaz', onsubmit: gonder }, kutu, h('button', { class: 'birincil' }, 'Gönder')));
+}
+
+async function sohbetYokla() {
+  if (!sohbet || document.hidden || sohbet.bekleyen.length) return;
+  const o = sohbet;
+  try { if (await o.tazele() && o === sohbet) sohbetTazele(); } catch (e) {
+    // Askı baştan kurulduysa eski sohbet açılamaz: boş başlar, ilk mesaj üstüne yazar.
+    if (e.message === 'eski-qr' && !o.sunucu) { o.sha = e.sha; o.sunucu = bosSohbet(); }
+  }
+}
+let sohbetSayaci = 0;
+setInterval(() => { if (gorunum === 'sohbet' || ++sohbetSayaci % 3 === 0) sohbetYokla(); }, 3500);
+if (window.visualViewport) {
+  // iPhone'da klavye açılınca yazma kutusu klavyenin üstünde kalsın.
+  const klavye = () => {
+    const y = Math.max(0, Math.round(innerHeight - visualViewport.height - visualViewport.offsetTop));
+    document.documentElement.style.setProperty('--klavye', `${y}px`);
+    document.body.classList.toggle('klavye', y > 120);
+  };
+  visualViewport.addEventListener('resize', klavye);
+  visualViewport.addEventListener('scroll', klavye);
+}
+
 // ---------- fiş formu ----------
 function formuAc(fis) {
   const d = durum();
@@ -315,7 +481,7 @@ async function gorselleriOku(dosyalar) {
   f.okunuyor = 0;
   ciz();
   try {
-    const { fisOku } = await import('./fis-oku.js?v=10');
+    const { fisOku } = await import('./fis-oku.js?v=11');
     let okunanToplam = null, yedek = 0, sonTutarsiz = false;
     for (const [i, dosya] of liste.entries()) {
       const s = await fisOku(dosya, (o) => { f.okunuyor = (i + o) / liste.length; const c = document.querySelector('.okuma progress'); if (c && form === f) c.value = f.okunuyor; }, [...new Set(durum().fisler.map((x) => x.yer))].filter((x) => x !== 'Sipariş'));
@@ -512,7 +678,7 @@ function qrTuvali(metin) {
   const q = qrcode(0, 'M');
   q.addData(metin);
   q.make();
-  const n = q.getModuleCount(), b = 12, t = h('canvas', { class: 'qr', role: 'img', 'aria-label': 'ibadp QR kodu' });
+  const n = q.getModuleCount(), b = 12, t = h('canvas', { class: 'qr', role: 'img', 'aria-label': 'ibADP QR kodu' });
   t.width = t.height = (n + 8) * b;
   const c = t.getContext('2d');
   c.fillStyle = '#fff'; c.fillRect(0, 0, t.width, t.height);
@@ -526,13 +692,19 @@ function qrIcerigi(erisim) {
     h('button', { type: 'button', class: 'birincil', onclick: () => t.toBlob((b) => { const u = URL.createObjectURL(b); h('a', { href: u, download: 'ibadp-qr.png' }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000); }) }, 'QR\'ı indir'),
     h('button', { type: 'button', class: 'ikincil', onclick: () => kopyala(qrAdresi(erisim), 'Bağlantı') }, 'Bağlantıyı kopyala'))];
 }
+async function qrYenile(token) {
+  const e = await ortak.yenile(token);
+  // Sohbet taşınamazsa QR yine de değişir; yeni sohbet boş başlar.
+  try { await sohbet.yenile(token, e.anahtar); } catch (x) { console.error(x); sohbet.sunucu = null; }
+  return e;
+}
 function qrPenceresi() {
   const kutu = h('div', {});
   const goster = (e) => kutu.replaceChildren(...qrIcerigi(e));
   goster(ortak.erisim);
   pencere('QR kodu', h('p', {}, 'Bunu okutan herkes IBAN\'ları görür ve fişleri değiştirebilir. Yalnızca arkadaşlarınla paylaş.'), kutu,
     h('details', {}, h('summary', {}, 'QR yanlış birinin eline geçtiyse'), tokenFormu('QR\'ı değiştir', async (token) => {
-      const e = await ortak.yenile(token);
+      const e = await qrYenile(token);
       baglan(e);
       goster(e);
       bildir('QR değişti, yenisini paylaş');
@@ -557,15 +729,15 @@ function tokenFormu(dugme, yap, repo = ortak?.erisim.repo) {
 function kilitGorunumu(hata) {
   const eskiErisim = hata?.message === 'token' ? ortak?.erisim : null;
   return h('main', { class: 'aski-sayfa kilit' }, h('div', { class: 'ray' }, h('div', { class: 'goz' }, h('article', { class: 'fis beyaz' }, h('div', { class: 'kagit bos' },
-    h('h1', {}, 'ibadp'),
+    h('h1', {}, 'ibADP'),
     h('p', {}, hata ? hataMetni(hata) : 'Fişler ve IBAN\'lar yalnızca QR kodu okutunca açılır. Telefonunun kamerasını QR koda tut.'),
     hata && hata.message !== 'token' && hata.message !== 'eski-qr' && h('button', { type: 'button', class: 'birincil', onclick: () => location.reload() }, 'Tekrar dene'),
     eskiErisim && h('details', {}, h('summary', {}, 'Askıyı sen kurduysan'), tokenFormu('Yeni QR oluştur', async (token) => {
-      const e = await ortak.yenile(token);
+      const e = await qrYenile(token);
       await baslat(e);
       qrPenceresi();
     })),
-    (!hata || hata.message === 'eski-qr') && h('button', { type: 'button', class: 'baglanti', onclick: () => { oturum.yaz(''); ortak = null; kok.replaceChildren(kurulumGorunumu()); scrollTo(0, 0); } }, hata ? 'Askıyı ben kurdum, QR kayboldu' : 'İlk kez kuruyorum')))), h('div', { class: 'ray-sonu' })));
+    (!hata || hata.message === 'eski-qr') && h('button', { type: 'button', class: 'baglanti', onclick: () => { oturum.yaz(''); ortak = null; sohbet = null; kok.replaceChildren(kurulumGorunumu()); scrollTo(0, 0); } }, hata ? 'Askıyı ben kurdum, QR kayboldu' : 'İlk kez kuruyorum')))), h('div', { class: 'ray-sonu' })));
 }
 
 function kurulumGorunumu() {
@@ -630,10 +802,11 @@ function ciz() {
   const ben = benId() && kisiBul(d, benId());
   const sekme = (ad, metin) => h('button', { type: 'button', 'aria-current': gorunum === ad ? 'page' : null, onclick: () => { form = null; gec(ad); } }, metin);
   kok.replaceChildren(
-    h('header', { class: 'tepe' }, h('h1', {}, 'ibadp'),
-      h('nav', { 'aria-label': 'Sayfalar' }, sekme('aski', 'Askı'), sekme('ibanlar', 'IBAN\'lar'), sekme('depo', 'Depo'), h('button', { type: 'button', class: 'as', onclick: () => formuAc() }, 'Fiş as')),
-      h('div', { class: 'tepe-sag' }, h('button', { type: 'button', class: 'baglanti', onclick: benPenceresi }, ben ? ben.ad : 'Sen kimsin?'), h('button', { type: 'button', class: 'baglanti', onclick: qrPenceresi }, 'QR'))),
-    h('main', {}, gorunum === 'form' ? formGorunumu(d) : gorunum === 'ibanlar' ? ibanGorunumu(d) : gorunum === 'depo' ? depoGorunumu(d) : askiGorunumu(d)));
+    h('header', { class: 'tepe' }, h('h1', {}, 'ibADP'),
+      h('nav', { 'aria-label': 'Sayfalar' }, sekme('aski', 'Askı'), sekme('borc', 'Borçlar'), h('button', { type: 'button', class: 'genis', 'aria-current': gorunum === 'ibanlar' ? 'page' : null, onclick: () => { form = null; gec('ibanlar'); } }, 'IBAN\'lar'), sekme('sohbet', ['Sohbet', h('span', { class: 'rozet', hidden: true })]), sekme('depo', 'Depo'), h('button', { type: 'button', class: 'as', onclick: () => formuAc() }, 'Fiş as')),
+      h('div', { class: 'tepe-sag' }, h('button', { type: 'button', class: 'baglanti dar', onclick: () => { form = null; gec('ibanlar'); } }, 'IBAN\'lar'), h('button', { type: 'button', class: 'baglanti', onclick: benPenceresi }, ben ? ben.ad : 'Sen kimsin?'), h('button', { type: 'button', class: 'baglanti', onclick: qrPenceresi }, 'QR'))),
+    h('main', {}, gorunum === 'form' ? formGorunumu(d) : gorunum === 'ibanlar' ? ibanGorunumu(d) : gorunum === 'borc' ? borcGorunumu(d) : gorunum === 'sohbet' ? sohbetGorunumu(d) : gorunum === 'depo' ? depoGorunumu(d) : askiGorunumu(d)));
+  rozetCiz();
   if (eskiGorunum === gorunum) { const r = document.querySelector('.ray'); if (r) r.scrollLeft = kaydirma; }
 }
 
@@ -648,13 +821,13 @@ function degisti() {
       for (const id of Object.keys(f.odendi)) if (!e.odendi[id]) yeniCizgi.add(`${f.id}/${id}`);
       if (f.bitti && !e.bitti && gorunum === 'aski') {
         kopan.add(f.id);
-        setTimeout(() => { kopan.delete(f.id); bildir(`${f.yer} fişi kapandı, ${kimin(kisiBul(d, f.sahip).ad)} deposuna gitti`); if (gorunum !== 'form') ciz(); }, azHareket ? 0 : 1700);
+        setTimeout(() => { kopan.delete(f.id); bildir(`${f.yer} fişi kapandı, ${kimin(kisiBul(d, f.sahip).ad)} deposuna gitti`); if (gorunum !== 'form' && gorunum !== 'sohbet') ciz(); }, azHareket ? 0 : 1700);
       }
     }
   }
   const ayni = onceki && JSON.stringify(onceki) === JSON.stringify(d);
   onceki = d;
-  if (!ayni && gorunum !== 'form') ciz();
+  if (!ayni && gorunum === 'sohbet') sohbetTazele(); else if (!ayni && gorunum !== 'form') ciz();
 }
 
 function baglan(erisim) {
@@ -662,6 +835,11 @@ function baglan(erisim) {
   ortak = new Ortak(erisim);
   ortak.degisince = degisti;
   if (eskiDurum) ortak.sunucu = eskiDurum;
+  const eskiSohbet = sohbet?.sunucu;
+  sohbet = new Ortak(erisim, 'sohbet.bin', bosSohbet);
+  sohbet.degisince = () => sohbetTazele();
+  if (eskiSohbet) sohbet.sunucu = eskiSohbet;
+  sohbetYokla();
   oturum.yaz(erisimYaz(erisim));
 }
 
@@ -680,12 +858,12 @@ async function yokla() {
   try { if (await ortak.tazele()) degisti(); } catch (e) { if (e instanceof ErisimHatasi) kok.replaceChildren(kilitGorunumu(e)); }
 }
 setInterval(yokla, 7000);
-document.addEventListener('visibilitychange', yokla);
+document.addEventListener('visibilitychange', () => { yokla(); sohbetYokla(); });
 document.addEventListener('paste', (e) => {
   const g = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
   if (g.length && ortak?.sunucu) { if (gorunum !== 'form') formuAc(); if (form) gorselleriOku(g); }
 });
-addEventListener('beforeunload', (e) => { if (ortak?.bekleyen.length || (form && form.kalemler.length)) e.preventDefault(); });
+addEventListener('beforeunload', (e) => { if (ortak?.bekleyen.length || sohbet?.bekleyen.length || (form && form.kalemler.length)) e.preventDefault(); });
 addEventListener('hashchange', () => { if (erisimOku(location.hash)) ac(); });
 
 async function ac() {
@@ -693,7 +871,7 @@ async function ac() {
   const erisim = erisimOku(location.hash) || erisimOku(oturum.oku());
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   if (!erisim) { kok.replaceChildren(kilitGorunumu()); return; }
-  kok.replaceChildren(h('main', { class: 'aski-sayfa kilit' }, h('div', { class: 'ray' }, h('div', { class: 'goz' }, h('article', { class: 'fis beyaz' }, h('div', { class: 'kagit bos' }, h('h1', {}, 'ibadp'), h('p', {}, 'Fişler getiriliyor.')))), h('div', { class: 'ray-sonu' }))));
+  kok.replaceChildren(h('main', { class: 'aski-sayfa kilit' }, h('div', { class: 'ray' }, h('div', { class: 'goz' }, h('article', { class: 'fis beyaz' }, h('div', { class: 'kagit bos' }, h('h1', {}, 'ibADP'), h('p', {}, 'Fişler getiriliyor.')))), h('div', { class: 'ray-sonu' }))));
   try { await baslat(erisim); } catch (e) { console.error(e); kok.replaceChildren(kilitGorunumu(e)); }
 }
 ac();

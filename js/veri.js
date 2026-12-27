@@ -12,6 +12,7 @@ const urlB64ten = (s) => b64ten(s.replace(/-/g, '+').replace(/_/g, '/'));
 
 export const yeniAnahtar = () => urlB64(crypto.getRandomValues(new Uint8Array(16)));
 export const yeniId = () => urlB64(crypto.getRandomValues(new Uint8Array(6)));
+export const bosSohbet = () => ({ s: 1, mesajlar: [] });
 export const bosDurum = () => ({ s: 1, kisiler: [], fisler: [] });
 
 export const erisimYaz = ({ anahtar, sahip, repo, token }) => [anahtar, sahip, repo, token].join('~');
@@ -32,8 +33,10 @@ export class ErisimHatasi extends Error {}
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Ortak {
-  constructor(erisim) {
+  constructor(erisim, dosya = DOSYA, bos = bosDurum) {
     this.erisim = erisim;
+    this.dosya = dosya;
+    this.bos = bos;
     this.sunucu = null;      // GitHub'daki son hal
     this.sha = null;
     this.etag = null;
@@ -88,12 +91,12 @@ export class Ortak {
 
   /** Değişiklik varsa indirir. İlk kullanımda dosya yoksa boş başlar. */
   async tazele() {
-    const y = await this.istek(`/contents/${DOSYA}`, this.etag ? { headers: { 'If-None-Match': this.etag } } : {});
+    const y = await this.istek(`/contents/${this.dosya}`, this.etag ? { headers: { 'If-None-Match': this.etag } } : {});
     if (y.status === 304) return false;
     if (y.status === 404) {
-      if (this.sunucu && this.sha) return false;
+      if (this.sunucu) return false;
       if ((await this.istek('')).status === 404) throw new ErisimHatasi('repo');
-      this.sunucu ??= bosDurum();
+      this.sunucu ??= this.bos();
       return true;
     }
     if (!y.ok) throw new Error(`GitHub yanıt vermedi (${y.status}).`);
@@ -111,7 +114,7 @@ export class Ortak {
   }
 
   async #gonder(durum) {
-    const y = await this.istek(`/contents/${DOSYA}`, {
+    const y = await this.istek(`/contents/${this.dosya}`, {
       method: 'PUT',
       body: JSON.stringify({ message: 'Askı güncellendi', content: await this.#sifrele(durum), ...(this.sha ? { sha: this.sha } : {}) }),
     });
@@ -152,11 +155,12 @@ export class Ortak {
   }
 
   /** Yeni token ve yeni şifreyle kaydeder; eski QR artık kayıtları açamaz. */
-  async yenile(token) {
-    const yeni = new Ortak({ ...this.erisim, token, anahtar: yeniAnahtar() });
-    const okur = new Ortak({ ...this.erisim, token });
+  async yenile(token, anahtar = yeniAnahtar()) {
+    const yeni = new Ortak({ ...this.erisim, token, anahtar }, this.dosya, this.bos);
+    const okur = new Ortak({ ...this.erisim, token }, this.dosya, this.bos);
     await this.kuyruk;
     await okur.tazele();
+    if (!okur.sha) return yeni.erisim;
     yeni.sha = okur.sha;
     if (!(await yeni.#gonder(okur.sunucu))) throw new Error('Tam o sırada biri kayıt yaptı, tekrar dene.');
     return yeni.erisim;
