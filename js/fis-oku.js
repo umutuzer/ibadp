@@ -198,7 +198,11 @@ export function satirlar(kelimeler) {
   }
   return liste.map((s) => {
     s.k.sort((a, b) => a.x0 - b.x0);
-    return { metin: s.k.map((x) => x.metin).join(' '), y: s.orta, boy: s.boy, x: s.k[0].x0 };
+    // Satırın sol sütunu: büyük bir boşluktan sonra gelen (ör. ürün fotoğrafından okunan) parçalar girmez.
+    let n = 1;
+    while (n < s.k.length && s.k[n].x0 - s.k[n - 1].x1 < 2.2 * s.boy) n++;
+    const birlestir = (d) => d.map((x) => x.metin).join(' ').replace(/(\d\s?)(?:17L|7L|TI|T1|Tl)(?=\s|$)/g, '$1TL').replace(/(\d[.,]) (\d{2})(?![\d:.,])/g, '$1$2');
+    return { metin: birlestir(s.k), sol: birlestir(s.k.slice(0, n)), y: s.orta, boy: s.boy, x: s.k[0].x0 };
   });
 }
 
@@ -207,15 +211,16 @@ const TUTAR = /([-−–]\s?)?(?:₺\s?)?(?<![\d.,])(\d{1,3}(?:[.\s]\d{3})+[.,]\
 const TAM_TUTAR = /([-−–]\s?)?(?:₺\s?(\d{1,3}(?:\.\d{3})+|\d+)|(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+)\s?(?:₺|TL)(?!\p{L}))/giu;
 
 const TOPLAM = [
-  /genel toplam|ödenecek|ödenen|toplam tutar|sipariş tutarı|sipariş toplamı/,
-  /^\W*toplam(?!.*(indirim|kazanç|ürün))/,
+  /genel toplam|grand total|order total|amount paid|ödenecek|ödenen|toplam tutar|sipariş tutarı|sipariş toplamı/,
+  /^\W*(?:toplam|total|top\b)(?!.*(indirim|kazanç|ürün))/,
 ];
-const ARA = /ara toplam|sepet tutarı|sepet toplamı|ürün(ler)? toplamı|ürün tutarı/;
-const EK = /teslimat|kurye|gönderim|getirme|servis|hizmet bedeli|poşet|paketleme|bahşiş|indirim|kupon|kampanya|promosyon|kazan(ç|c|dı)|puan/;
-const GURULTU = /sipariş (no|numara|detay|özet|bilgi|durum|tarih)|siparişi?m\b|siparişlerim|teslim edil|teslim sür|adres|min(imum)?\.? (sepet|tutar)|kredi kart|banka kart|ödeme|\*{2,}|tekrarla|tekrar sipariş|değerlendir|yardım|destek|fatura|not:|sepetim|sepete|\bkdv\b|telefon|mahallesi|\bmah\b|\bsok\b|\bcad\b/;
+const ARA = /ara toplam|subtotal|sub total|sepet tutarı|sepet toplamı|ürün(ler)? toplamı|ürün tutarı/;
+const EK = /teslimat|delivery|service fee|discount|\btip\b|taşıma|kurye|gönderim|getirme|servis|hizmet bedeli|poşet|paketleme|bahşiş|indirim|kupon|kampanya|promosyon|kazan(ç|c|dı)|puan/;
+const GURULTU = /siparişiniz|\bvkn\b|vergi|\btarih\b|\bsaat\b|\bfiş no|teşekkür|sipariş (no|numara|detay|özet|bilgi|durum|tarih)|siparişi?m\b|siparişlerim|teslim edil|edilmiştir|teslim sür|^\W*teslimat( no)?\s*:|adres|min(imum)?\.? (sepet|tutar)|kredi kart|banka kart|ödeme|\*{2,}|tekrarla|tekrar sipariş|değerlendir|yardım|destek|fatura|not:|sepetim|sepete|kdv|telefon|mahallesi|\bmah\b|\bsok\b|\bcad\b/;
 
 const AYLAR = /\d{1,2} (ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)/;
 
+const BASLIK = /^(geçmiş sipariş(ler)?|your order|order details|ürün(ler)?( adı)?|adet|tutar|fiyat|miktar|açıklama|birim fiyat|item|price|sepet|sipariş detay\w*|(ürün|adet|tutar|fiyat|birim|miktar|açıklama|\s)+)$/;
 const harfSayisi = (s) => (s.match(/\p{L}/gu) || []).length;
 
 const TARIH_SAAT = /\b\d{1,2}[:]\d{2}\b|\b\d{1,2}[./]\d{1,2}[./]\d{2,4}\b|\b20[2-4]\d,?(?=\s|$)/g;
@@ -245,12 +250,41 @@ export function adDuzelt(ham) {
   return adet > 1 ? `${adet}x ${s}` : s;
 }
 
+/** Bir fiyatın adı olabilecek yazılar, en olasısı başta. Ekran düzeni varsaymaz; yakınlık, hiza, boy ve biçime bakar. */
+function adAdaylari(s, oncesi, satirlar_) {
+  const sonuc = [];
+  const ekle = (ham, y, puan) => {
+    let p = puan;
+    const ad = adDuzelt(ham);
+    const harf = harfSayisi(ad);
+    if (harf < 3 || GURULTU.test(kucuk(ad)) || BASLIK.test(kucuk(ad)) || AYLAR.test(kucuk(ham))) return;
+    if (harf < ad.replace(/\s/g, '').length * 0.6) p -= 25;
+    if (/^\p{Ll}/u.test(ad)) p -= 15;
+    if (/[.!?]$/.test(ham.trim()) || ad.split(' ').length > 7) p -= 25;
+    if (/,/.test(ad) || /^(ekstra|seçim|içecek|sos|not|\+)/i.test(ad)) p -= 14;
+    if (/^\W*\d{1,2}\s?[xX×]?\s/.test(ham)) p += 12;
+    if (harf < 4) p -= 15;
+    sonuc.push({ ad, y, puan: p });
+  };
+  if (harfSayisi(oncesi) >= 3) ekle(oncesi, s.y, 110);
+  const yalnizAdet = harfSayisi(oncesi) < 3 && oncesi.match(/^\W*(\d{1,2})\s?[xX×]?\W*$/);
+  const yakin = satirlar_.filter((b) => Math.abs(s.y - b.y) < 13 * Math.max(b.boy, s.boy));
+  const enBoy = Math.max(1, ...yakin.map((b) => b.boy));
+  yakin.forEach((b, n) => {
+    const ust = n === 0 || b.y - yakin[n - 1].y > 3.2 * b.boy;
+    ekle(`${yalnizAdet ? `${yalnizAdet[1]}x ` : ''}${b.sol ?? b.metin}`, b.y,
+      38 + 16 * (b.boy / enBoy) + (ust ? 14 : 0) + (Math.abs(b.x - s.x) < 1.3 * s.boy ? 8 : 0) - (Math.abs(s.y - b.y) / Math.max(b.boy, s.boy)) * 3);
+  });
+  return sonuc.sort((a, b) => b.puan - a.puan);
+}
+
 export function ayristir(liste, bilinen = []) {
   const kalemler = [];
   let bekleyen = [];
   let toplam = null, toplamGucu = 9, araToplam = null, ekler = 0;
   let bekleyenEtiket = null;
   let ilkKalemY = Infinity;
+  let toplamdanOnce = 0;
 
   for (const s of liste) {
     const k = kucuk(s.metin);
@@ -261,7 +295,9 @@ export function ayristir(liste, bilinen = []) {
     const etiketli = ara || guc >= 0 || ek;
 
     if (!t.length) {
-      if (etiketli) { bekleyenEtiket = { ara, guc, ek, eksi: /indirim|kupon|kampanya|promosyon|kazan|puan/.test(k), y: s.y, boy: s.boy }; bekleyen = []; }
+      // Tarih satırı başlık bölümünü ürünlerden ayırır.
+      if (AYLAR.test(k) || /\b\d{1,2}[./]\d{1,2}[./]20\d{2}\b/.test(k)) { bekleyen = []; continue; }
+      if (etiketli) { bekleyenEtiket = { ara, guc, ek, eksi: /indirim|discount|kupon|kampanya|promosyon|kazan|puan/.test(k), y: s.y, boy: s.boy }; bekleyen = []; }
       else if (harfSayisi(s.metin) >= 2 && !GURULTU.test(k)) bekleyen.push(s);
       continue;
     }
@@ -274,42 +310,63 @@ export function ayristir(liste, bilinen = []) {
 
     if (etiket) {
       if (etiket.ara) araToplam = tutar;
-      else if (etiket.ek && etiket.guc < 0) ekler += /indirim|kupon|kampanya|promosyon|kazan|puan/.test(kucuk(s.metin)) || etiket.eksi ? -Math.abs(tutar) : tutar;
-      else if (etiket.guc >= 0 && !etiket.ek && tutar > 0 && etiket.guc <= toplamGucu) { toplam = tutar; toplamGucu = etiket.guc; }
+      else if (etiket.ek && etiket.guc < 0) ekler += /indirim|discount|kupon|kampanya|promosyon|kazan|puan/.test(kucuk(s.metin)) || etiket.eksi ? -Math.abs(tutar) : tutar;
+      else if (etiket.guc >= 0 && !etiket.ek && tutar > 0 && etiket.guc <= toplamGucu) { toplam = tutar; toplamGucu = etiket.guc; toplamdanOnce = kalemler.length; }
       bekleyen = [];
       continue;
     }
     if (GURULTU.test(k) || tutar <= 0) { bekleyen = []; continue; }
 
-    let ad = '', adY = s.y;
-    if (harfSayisi(oncesi) >= 3) ad = oncesi;
-    else {
-      // Fiyat ürün adının altında: son fiyattan bu yana yakın duran ilk satır ürün adıdır.
-      const yakin = [];
-      let y = s.y;
-      for (const b of [...bekleyen].reverse()) {
-        if (y - b.y > 3.2 * Math.max(b.boy, s.boy)) break;
-        yakin.unshift(b);
-        y = b.y;
-      }
-      const enBuyuk = Math.max(0, ...yakin.map((b) => b.boy));
-      const sec = yakin.find((b) => b.boy >= 0.8 * enBuyuk);
-      if (sec) adY = sec.y;
-      if (sec) ad = /^\W*\d{1,2}\s?[xX×]?\W*$/.test(oncesi) ? `${oncesi} ${sec.metin}` : sec.metin;
-    }
+    const adetli = oncesi.match(/(?:adet|miktar|qty)\s*[:.]?\s*(\d{1,2})\b/i);
+    const adet = adetli ? Number(adetli[1]) : 0;
+    const adaylar = adAdaylari(s, adetli ? '' : oncesi, bekleyen);
     bekleyen = [];
-    ad = adDuzelt(ad);
-    if (!ad || harfSayisi(ad) < 2) ad = 'Ürün';
-    if (toplam !== null) continue;
-    ilkKalemY = Math.min(ilkKalemY, adY);
-    kalemler.push({ ad, fiyat: tutar });
+    // Toplam ürünlerin altındaysa sonrası ürün değildir; üstündeyse (sipariş özeti) ürünler sonra gelir.
+    if (toplam !== null && toplamdanOnce) continue;
+    ilkKalemY = Math.min(ilkKalemY, adaylar[0]?.y ?? s.y);
+    kalemler.push({ adaylar, fiyat: tutar, adet, y: s.y, boy: s.boy });
   }
+
+  // Ad fiyatın altında da yazabilir: her fiyatın altındaki yazı üstündekinden belirgin yakınsa düzen öyledir.
+  const yazi = (s) => { const k = kucuk(s.metin); return !tutarlar(s.metin).length && harfSayisi(s.metin) >= 3 && ![...TOPLAM, ARA, EK, GURULTU, AYLAR].some((r) => r.test(k)); };
+  kalemler.forEach((k, n) => {
+    const son = kalemler[n + 1]?.y ?? k.y + 7 * k.boy;
+    const alt = liste.filter((s) => s.y > k.y && s.y < son && yazi(s));
+    const ust = liste.filter((s) => s.y < k.y && yazi(s)).at(-1);
+    k.altAday = adAdaylari(k, '', alt);
+    k.altYakin = k.altAday.length > 0 && !k.adet && !(k.adaylar[0]?.y === k.y) && alt[0].y - k.y < 0.75 * (ust ? k.y - ust.y : Infinity);
+  });
+  const altta = kalemler.length > 0 && kalemler.every((k) => k.altYakin);
+  for (const k of kalemler) {
+    if (altta || !k.adaylar.length) k.adaylar = k.altAday || [];
+    const adlar = [...new Set(k.adaylar.map((a) => a.ad))].map((ad) => (k.adet > 1 && !/^\d+x /.test(ad) ? `${k.adet}x ${ad}` : ad));
+    k.ad = adlar[0] || 'Ürün';
+    k.adaylar = adlar.slice(1, 4);
+    delete k.altAday; delete k.altYakin; delete k.y; delete k.boy;
+  }
+
+  // Bazı uygulamalar "Adet: 2" yanında tek ürünün fiyatını yazar. Yazılanlar toplama yetmiyor,
+  // adetle çarpınca yetiyorsa fiyatlar adet başınadır.
+  const carpimli = kalemler.reduce((a, b) => a + b.fiyat * Math.max(1, b.adet), 0);
+  const birim = toplam !== null && !ekler && araToplam === null && carpimli >= toplam && kalemler.reduce((a, b) => a + b.fiyat, 0) < toplam;
+  for (const k of kalemler) { if (birim) k.fiyat *= Math.max(1, k.adet); delete k.adet; }
 
   const urunToplami = kalemler.reduce((a, b) => a + b.fiyat, 0);
   // Sağlama: ürünler ara toplamı, ürünler ile ek ücretler de fişin toplamını vermeli.
   const tutarsiz = araToplam !== null ? araToplam !== urunToplami : toplam !== null && toplam !== urunToplami + ekler;
   const yerler = yerAdaylari(liste, ilkKalemY, kalemler, bilinen);
-  return { yer: yerler[0] || '', yerler, kalemler, toplam: toplam ?? araToplam ?? urunToplami, toplamOkundu: toplam !== null, tutarsiz };
+  return { yer: yerler[0] || '', yerler, kalemler, toplam: toplam ?? araToplam ?? urunToplami, toplamOkundu: toplam !== null, tutarsiz: tutarsiz && !birim, birim, tarih: tarihBul(liste) };
+}
+
+const AY_ADLARI = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
+function tarihBul(liste) {
+  for (const s of liste) {
+    const a = kucuk(s.metin).match(new RegExp(`\\b(\\d{1,2}) (${AY_ADLARI.join('|')}) (20\\d{2})`));
+    const b = s.metin.match(/\b(\d{1,2})[./](\d{1,2})[./](20\d{2})\b/);
+    const [g, ay, y] = a ? [a[1], AY_ADLARI.indexOf(a[2]) + 1, a[3]] : b ? [b[1], Number(b[2]), b[3]] : [];
+    if (ay >= 1 && ay <= 12 && g >= 1 && g <= 31) return `${y}-${String(ay).padStart(2, '0')}-${String(g).padStart(2, '0')}`;
+  }
+  return '';
 }
 
 const ZINCIRLER = ['Burger King', "McDonald's", 'KFC', 'Popeyes', "Domino's Pizza", 'Pizza Hut', 'Little Caesars', 'Sbarro', 'Papa Johns', "Arby's", 'Subway',
@@ -317,7 +374,7 @@ const ZINCIRLER = ['Burger King', "McDonald's", 'KFC', 'Popeyes', "Domino's Pizz
   'Pidem', 'HD İskender', 'Simit Sarayı', 'Starbucks', 'Kahve Dünyası', 'Espresso Lab', 'Mado', 'Terra Pizza', 'Pasaport Pizza', 'Zula', 'Migros', 'CarrefourSA', 'A101', 'BİM', 'ŞOK'];
 const UYGULAMALAR = [['yemeksepeti', 'Yemeksepeti'], ['getir', 'Getir'], ['trendyol', 'Trendyol']];
 const YER_SOZU = /döner|dürüm|pizza|burger|kebap|kebab|cafe|kafe|coffee|kahve|restoran|restaurant|lokanta|market|pide|lahmacun|fırın|mutfa|köfte|büfe|pasta(ne|cı)|tatlı|ocakbaşı|çiğ ?köfte|sushi|tavuk|balık|börek|usta|şef|sofra|steak|grill/;
-const YER_DEGIL = /^(geri|kapat|sipariş(im|ler)?|ürünler|ürün|sepet|detay(lar)?|özet|ev|iş|tümü|kaydet|paylaş|harita|bugün|dün|teslimat|restoran|market|iptal|durum|onay(landı)?|toplam|not|menü|ara)$|hazırlan|yolda|yola çık|ulaş|tamamlan|onaylan|alındı|tahmini|dakika|\bdk\b|\bkm\b|afiyet|teşekkür|değerlendir|puanla|yorum|favori|takip|iletişim|canlı|sipariş(i|in)?\b|turkcell|vodafone|telekom|\blte\b|\b[45]g\b|https?|www\.|\.com|\bno\b ?:|\bkat\b|daire|apt|sitesi/;
+const YER_DEGIL = /^(geçmiş sipariş(ler)?|your order|order details|geri|kapat|sipariş(im|ler)?|ürünler|ürün|sepet|detay(lar)?|özet|ev|iş|tümü|kaydet|paylaş|harita|bugün|dün|teslimat|restoran|market|iptal|durum|onay(landı)?|toplam|not|menü|ara)$|hazırlan|yolda|yola çık|ulaş|tamamlan|onaylan|alındı|tahmini|dakika|\bdk\b|\bkm\b|afiyet|teşekkür|değerlendir|puanla|yorum|favori|takip|iletişim|canlı|sipariş(i|in)?\b|turkcell|vodafone|telekom|\blte\b|\b[45]g\b|https?|www\.|\.com|\bno\b ?:|\bkat\b|daire|apt|sitesi/;
 const sade = (s) => kucuk(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]/g, '');
 
 /** Siparişin verildiği yer için en olası dört ad, en güçlüsü başta. */
@@ -332,6 +389,10 @@ function yerAdaylari(liste, ilkKalemY, kalemler, bilinen) {
   };
   const ust = liste.filter((s) => s.y < ilkKalemY);
   const enBoy = Math.max(1, ...ust.filter((s) => harfSayisi(s.metin) >= 3).map((s) => s.boy));
+  for (const s of liste) {
+    const etiketli = s.metin.match(/^\W*(?:restoran|mağaza|satıcı|işletme|market|şube)(?: adı)?\s*:\s*(.+)$/i);
+    if (etiketli && harfSayisi(etiketli[1]) >= 2) return [temizYer(etiketli[1])];
+  }
   for (const s of liste) {
     const duz = sade(s.metin);
     const yukarida = s.y < ilkKalemY;

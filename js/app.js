@@ -1,5 +1,5 @@
-import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js?v=8';
-import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=8';
+import { Ortak, ErisimHatasi, erisimOku, erisimYaz, yeniAnahtar, yeniId, bosDurum } from './veri.js?v=9';
+import { para, kurusOku, kalemToplami, paylar, odendiMi, hepsiOdendi, ibanTemizle, ibanYaz, ibanHatasi, banka, kime, kimin } from './para.js?v=9';
 import qrcode from '../vendor/qrcode.js';
 
 const RENKLER = ['pembe', 'sari', 'mavi', 'yesil', 'turuncu', 'lila', 'beyaz'];
@@ -311,13 +311,15 @@ async function gorselleriOku(dosyalar) {
   f.okunuyor = 0;
   ciz();
   try {
-    const { fisOku } = await import('./fis-oku.js?v=8');
+    const { fisOku } = await import('./fis-oku.js?v=9');
     let okunanToplam = null, yedek = 0, sonTutarsiz = false;
     for (const [i, dosya] of liste.entries()) {
       const s = await fisOku(dosya, (o) => { f.okunuyor = (i + o) / liste.length; const c = document.querySelector('.okuma progress'); if (c && form === f) c.value = f.okunuyor; }, [...new Set(durum().fisler.map((x) => x.yer))].filter((x) => x !== 'Sipariş'));
       for (const k of s.kalemler) if (i === 0 || !f.kalemler.some((x) => x.ad === k.ad && x.fiyat === k.fiyat)) f.kalemler.push({ ...k, kisiler: [] });
       f.yerler = [...new Set([...(f.yerler || []), ...s.yerler])].slice(0, 4);
       f.yer ||= s.yer;
+      if (s.tarih && s.tarih <= bugun()) f.tarih = s.tarih;
+      f.birim ||= s.birim;
       if (s.toplamOkundu) okunanToplam = s.toplam;
       yedek += s.toplam;
       sonTutarsiz = s.tutarsiz;
@@ -370,6 +372,7 @@ function soruGorunumu(d, f) {
       h('h3', {}, `${f.kalemler.length} ürün buldum`),
       h('ul', { class: 'bulunan' }, f.kalemler.map((k) => h('li', { class: 'satir' }, h('span', { class: 'ad' }, k.ad), h('span', { class: 'nokta' }), h('span', { class: 'tutar' }, para(k.fiyat))))),
       f.tutarsiz && h('p', { class: 'uyari kontrol' }, 'Fiyatlar toplamla tutmuyor. Yanlış olanı sırası gelince düzelt.'),
+      f.birim && h('p', { class: 'uyari kontrol' }, `Fiyatları adet başına sayıp çarptım.${kalemToplami(f.kalemler) > f.toplam ? ` Toplamla aradaki ${para(kalemToplami(f.kalemler) - f.toplam)} TL indirim olarak bölünecek.` : ''} Yanlışsa sırası gelince düzelt.`),
       h('h3', {}, 'Nereden söylediniz?'),
       f.yerler?.length > 0 && h('div', { class: 'cipler' }, f.yerler.map((y) => cip(f.yer === y, y, () => { f.yer = y; }))),
       yer,
@@ -385,6 +388,7 @@ function soruGorunumu(d, f) {
   return h('section', { class: 'sayfa form soru' }, ust, h('div', { class: 'soru-kart' },
     h('p', { class: 'sira' }, `${f.kalemler.length} üründen ${f.adim + 1}.`),
     h('div', { class: 'kalem-ust' }, ad, fiyat),
+    k.adaylar?.length > 0 && h('div', { class: 'cipler adaylar' }, h('span', {}, 'Adı yanlışsa:'), k.adaylar.map((y) => h('button', { type: 'button', class: 'kisi-cip sari', onclick: () => { const eski = k.ad; k.ad = y; k.adaylar = [eski, ...k.adaylar.filter((z) => z !== y)]; ciz(); } }, y))),
     h('h3', {}, 'Bunu kim yedi?'),
     h('div', { class: 'cipler siklar' }, kisiler.map((p) => cip(k.kisiler.includes(p.id), p.ad, () => { k.kisiler = k.kisiler.includes(p.id) ? k.kisiler.filter((x) => x !== p.id) : [...k.kisiler, p.id]; }, p.renk)),
       cip(hepsi, 'Herkes', () => { k.kisiler = hepsi ? [] : kisiler.map((p) => p.id); }, 'beyaz')),

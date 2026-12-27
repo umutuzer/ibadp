@@ -135,6 +135,7 @@ summary::-webkit-details-marker { color: currentColor; }
 .soru-kart .kalem-ust { flex-wrap: wrap; }
 .soru-kart .kalem-ust > input:first-child { flex: 1 0 100%; }
 .soru-kart .kalem-ust .fiyat { flex: 0 0 150px; text-align: left; }
+.adaylar { font-size: 20px; } .adaylar .kisi-cip { min-height: 36px; padding: 3px 10px; }
 .bulunan { display: grid; gap: 4px; }
 .siklar .kisi-cip { min-height: 52px; padding: 8px 20px; font-size: 26px; }
 .siklar { gap: 12px; }
